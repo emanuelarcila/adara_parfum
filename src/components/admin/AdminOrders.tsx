@@ -41,9 +41,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
   const filteredOrders = orders.filter((ord) => {
     const matchSearch =
       search === '' ||
-      ord.reference.toLowerCase().includes(search.toLowerCase()) ||
-      ord.customerName.toLowerCase().includes(search.toLowerCase()) ||
-      ord.customerCity.toLowerCase().includes(search.toLowerCase());
+      (ord.reference || '').toLowerCase().includes(search.toLowerCase()) ||
+      (ord.customerName || '').toLowerCase().includes(search.toLowerCase()) ||
+      (ord.customerCity || '').toLowerCase().includes(search.toLowerCase());
     const matchChannel = filterChannel === 'all' || ord.channel === filterChannel;
     return matchSearch && matchChannel;
   });
@@ -133,9 +133,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
       {/* Orders Table */}
       <div
         className="liquid-glass-card"
-        style={{ borderRadius: '6px', overflow: 'hidden' }}
+        style={{ borderRadius: '6px', overflowX: 'auto' }}
       >
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+        <table style={{ width: '100%', minWidth: '720px', borderCollapse: 'collapse', fontSize: '13px' }}>
           <thead>
             <tr style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', textAlign: 'left' }}>
               <th style={{ padding: '14px 20px', textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: '10px' }}>Referencia</th>
@@ -239,7 +239,9 @@ export const AdminOrders: React.FC<AdminOrdersProps> = ({
                       ? 'Enviado'
                       : ord.orderStatus === 'cancelled'
                       ? 'Cancelado'
-                      : 'Preparación'}
+                      : ord.orderStatus === 'preparing'
+                      ? 'Preparación'
+                      : 'Pendiente'}
                   </span>
                 </td>
                 <td style={{ padding: '14px 20px', textAlign: 'right' }}>

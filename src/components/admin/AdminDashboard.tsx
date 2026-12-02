@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { DateRange, Order, Product } from '../../types';
 import { formatCOP } from '../../data/mockData';
 import { calculateDashboardMetrics } from '../../services/commercialAnalyticsService';
+import { isProductCriticalStock } from '../../services/productCatalogService';
 import {
   TrendingUp,
   ShoppingBag,
@@ -49,7 +50,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Métricas dinámicas calculadas en tiempo real para el periodo seleccionado
   const metrics = calculateDashboardMetrics(orders, selectedPeriod);
-  const lowStockProducts = products.filter((p) => p.stock <= (p.threshold ?? 3));
+  const lowStockProducts = products.filter(isProductCriticalStock);
 
   // Preparación de datos de tendencia mensual dinámica
   const chartHeight = 220;
@@ -61,14 +62,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const dataMax = Math.max(maxCurrent, maxPrevious);
   const maxSales = Math.max(40000000, Math.ceil(dataMax / 10000000) * 10000000);
 
+  const xStepDenominator = Math.max(1, monthlyData.length - 1);
   const pointsCurrent = monthlyData.map((d, i) => {
-    const x = (i / (monthlyData.length - 1)) * (chartWidth - 80) + 40;
+    const x = (i / xStepDenominator) * (chartWidth - 80) + 40;
     const y = chartHeight - (d.current / maxSales) * (chartHeight - 40) - 20;
     return { x, y, data: d };
   });
 
   const pointsPrevious = monthlyData.map((d, i) => {
-    const x = (i / (monthlyData.length - 1)) * (chartWidth - 80) + 40;
+    const x = (i / xStepDenominator) * (chartWidth - 80) + 40;
     const y = chartHeight - (d.previous / maxSales) * (chartHeight - 40) - 20;
     return { x, y, data: d };
   });
@@ -277,10 +279,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               style={{ width: '100%', height: 'auto', minWidth: '460px' }}
             >
               {/* Grid Lines */}
-              {[0, 10, 20, 30, 40].map((val) => {
-                const y = chartHeight - (val * 1000000 / maxSales) * (chartHeight - 40) - 20;
+              {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+                const valMillions = Math.round((maxSales * ratio) / 1000000);
+                const y = chartHeight - ratio * (chartHeight - 40) - 20;
                 return (
-                  <g key={val}>
+                  <g key={ratio}>
                     <line
                       x1="40"
                       y1={y}
@@ -296,7 +299,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       fontSize="9"
                       textAnchor="end"
                     >
-                      ${val}M
+                      ${valMillions}M
                     </text>
                   </g>
                 );

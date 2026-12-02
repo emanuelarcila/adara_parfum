@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
 import { CartItem, Order, getCartItemKey } from '../../types';
-import { formatCOP, getProductImageUrl } from '../../data/mockData';
+import { formatCOP } from '../../data/mockData';
 import { createWhatsAppOrder } from '../../services/orderInventoryService';
+import { findProductVariant, resolveUnitPriceCOP, resolveAvailableStock } from '../../services/productCatalogService';
+import { ProductImage } from '../common/ProductImage';
 import { X, Plus, Minus, Trash2, ArrowRight, MessageSquare, ShieldCheck, Sparkles } from 'lucide-react';
 
 /**
@@ -35,14 +37,10 @@ interface CartDrawerProps {
  * @returns Precio numérico en COP o `null` si no tiene precio asignado.
  */
 export const getItemUnitPrice = (item: CartItem): number | null => {
-  if (typeof item.unitPriceCOP === 'number') {
+  if (typeof item.unitPriceCOP === 'number' && Number.isFinite(item.unitPriceCOP)) {
     return item.unitPriceCOP;
   }
-  if (item.variantId && Array.isArray(item.product.variants)) {
-    const v = item.product.variants.find((vr) => vr.id === item.variantId);
-    if (v && typeof v.priceCOP === 'number') return v.priceCOP;
-  }
-  return typeof item.product.priceCOP === 'number' ? item.product.priceCOP : null;
+  return resolveUnitPriceCOP(item.product, item.variantId);
 };
 
 /**
@@ -52,11 +50,9 @@ export const getItemUnitPrice = (item: CartItem): number | null => {
  * @returns Cadena con el volumen o texto vacío si no está especificado.
  */
 export const getItemVolume = (item: CartItem): string => {
-  if (item.volume && item.volume.trim().length > 0) return item.volume;
-  if (item.variantId && Array.isArray(item.product.variants)) {
-    const v = item.product.variants.find((vr) => vr.id === item.variantId);
-    if (v && v.volume) return v.volume;
-  }
+  if (typeof item.volume === 'string' && item.volume.trim().length > 0) return item.volume;
+  const variant = findProductVariant(item.product, item.variantId);
+  if (variant && typeof variant.volume === 'string' && variant.volume) return variant.volume;
   return item.product.volume || '';
 };
 
@@ -68,12 +64,14 @@ export const getItemVolume = (item: CartItem): string => {
  */
 export const getItemMaxStock = (item: CartItem): number => {
   if (item.variantId && Array.isArray(item.product.variants)) {
-    const v = item.product.variants.find((vr) => vr.id === item.variantId);
+    const v = findProductVariant(item.product, item.variantId);
     if (v && typeof v.stock === 'number') {
-      return v.stock;
+      return Number.isFinite(v.stock) ? Math.max(0, Math.floor(v.stock)) : 0;
     }
   }
-  return typeof item.product.stock === 'number' ? item.product.stock : 99;
+  return typeof item.product.stock === 'number'
+    ? resolveAvailableStock(item.product, item.variantId)
+    : 99;
 };
 
 /**
@@ -115,22 +113,26 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   const hasUnpricedItems = items.some((item) => {
     const price = getItemUnitPrice(item);
-    return price === null || price <= 0;
+    return price === null || !Number.isFinite(price) || price <= 0;
   });
 
   const hasOverstockItems = items.some((item) => {
     const maxStock = getItemMaxStock(item);
-    return item.quantity > maxStock;
+    return !Number.isFinite(item.quantity) || item.quantity <= 0 || item.quantity > maxStock;
   });
 
   const canCheckout = items.length > 0 && !hasUnpricedItems && !hasOverstockItems;
 
   const subtotal = items.reduce((acc, item) => {
     const price = getItemUnitPrice(item);
-    return acc + (price && price > 0 ? price * item.quantity : 0);
+    const qty = Number.isFinite(item.quantity) && item.quantity > 0 ? Math.floor(item.quantity) : 0;
+    return acc + (price && Number.isFinite(price) && price > 0 ? price * qty : 0);
   }, 0);
 
-  const totalItems = items.reduce((acc, item) => acc + item.quantity, 0);
+  const totalItems = items.reduce(
+    (acc, item) => acc + (Number.isFinite(item.quantity) && item.quantity > 0 ? Math.floor(item.quantity) : 0),
+    0
+  );
 
   // Generate WhatsApp order message with verified price checks & register pending order safely
   const handleWhatsAppCheckout = () => {
@@ -138,7 +140,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     // Registrar pedido en cola administrativa en estado pending SIN descontar stock
     const waRes = createWhatsAppOrder(items);
-    if (waRes.success && waRes.order && onInitiateWhatsAppOrder) {
+    if (!waRes.success || !waRes.order) {
+      return;
+    }
+    if (onInitiateWhatsAppOrder) {
       onInitiateWhatsAppOrder(waRes.order);
     }
 
@@ -155,10 +160,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           : '';
         return `• ${item.product.name}${volumeStr} (x${item.quantity}) - ${lineTotal}${unitPriceStr}`;
       })
-      .join('%0A');
+      .join('\n');
 
-    const message = `Hola ADARA PARFUM, deseo coordinar mi pedido:%0A%0A${orderLines}%0A%0A*Total Estimado:* ${formatCOP(subtotal)}%0A%0A¿Tienen disponibilidad para despacho inmediato?`;
-    window.open(`https://wa.me/573000000000?text=${message}`, '_blank');
+    const rawMessage = `Hola ADARA PARFUM, deseo coordinar mi pedido:\n\n${orderLines}\n\n*Total Estimado:* ${formatCOP(subtotal)}\n\n¿Tienen disponibilidad para despacho inmediato?`;
+    window.open(
+      `https://wa.me/573000000000?text=${encodeURIComponent(rawMessage)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
   };
 
   return (
@@ -327,29 +336,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         justifyContent: 'center'
                       }}
                     >
-                      {(() => {
-                        const displayImg = getProductImageUrl(item.product);
-                        return displayImg ? (
-                          <img
-                            src={displayImg}
-                            alt={item.product.name}
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                            style={{
-                              width: '100%',
-                              height: '100%',
-                              objectFit: 'cover'
-                            }}
-                          />
-                        ) : (
-                          <div style={{ textAlign: 'center', padding: '4px' }}>
-                            <span style={{ fontSize: '9px', color: 'var(--color-gold)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                              ADARA
-                            </span>
-                          </div>
-                        );
-                      })()}
+                      <ProductImage
+                        product={item.product}
+                        fallbackSize="thumb"
+                        thumbFallbackText="ADARA"
+                        imgStyle={{
+                          width: '100%',
+                          height: '100%',
+                          objectFit: 'cover'
+                        }}
+                      />
                     </div>
 
                     {/* Info */}

@@ -14,6 +14,11 @@
 
 import { Product, isPricedProduct, isPurchasableProduct } from '../src/types';
 import { formatCOP, formatProductPrice } from '../src/data/mockData';
+import {
+  matchesProductSearch,
+  sortCatalogProducts,
+  extractUniqueOlfactiveFamilies
+} from '../src/services/productCatalogService';
 
 /**
  * Estructura de resultado de una aserción de prueba.
@@ -148,28 +153,11 @@ const productNoDesc: Product = {
   description: null
 };
 
-// Función de búsqueda resiliente de StoreCollection
-function executeSafeSearch(p: Product, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (q === '') return true;
-  const nameMatch = (p.name || '').toLowerCase().includes(q);
-  const brandMatch = (p.brand || '').toLowerCase().includes(q);
-  const descMatch = (p.description || '').toLowerCase().includes(q);
-  const familyMatch = (p.family || '').toLowerCase().includes(q);
-  const notes = [
-    ...(p.notesTop || []),
-    ...(p.notesHeart || []),
-    ...(p.notesBase || []),
-    ...(p.accords || [])
-  ];
-  const notesMatch = notes.some((note) => (note || '').toLowerCase().includes(q));
-  return nameMatch || brandMatch || descMatch || familyMatch || notesMatch;
-}
-
+// Reutiliza la función real de búsqueda resiliente del servicio unificado
 let searchThrewError = false;
 let searchMatched = false;
 try {
-  searchMatched = executeSafeSearch(productNoDesc, 'Armaf');
+  searchMatched = matchesProductSearch(productNoDesc, 'Armaf');
 } catch (e) {
   searchThrewError = true;
 }
@@ -207,7 +195,7 @@ const productNoNotes: Product = {
 let notesSearchThrewError = false;
 let notesSearchMatched = false;
 try {
-  notesSearchMatched = executeSafeSearch(productNoNotes, 'Dulce');
+  notesSearchMatched = matchesProductSearch(productNoNotes, 'Dulce');
 } catch {
   notesSearchThrewError = true;
 }
@@ -235,25 +223,7 @@ const mixedProducts: Product[] = [
   { id: '5', name: 'Perfume Medio', brand: 'B', family: 'F', priceCOP: 500000, stock: 5, status: 'active', featured: false }
 ];
 
-function sortProductsByPrice(products: Product[], direction: 'asc' | 'desc'): Product[] {
-  return [...products].sort((a, b) => {
-    const priceA = a.priceCOP && a.priceCOP > 0 ? a.priceCOP : null;
-    const priceB = b.priceCOP && b.priceCOP > 0 ? b.priceCOP : null;
-    if (direction === 'asc') {
-      if (priceA !== null && priceB !== null) return priceA - priceB;
-      if (priceA !== null && priceB === null) return -1;
-      if (priceA === null && priceB !== null) return 1;
-      return (a.name || '').localeCompare(b.name || '');
-    } else {
-      if (priceA !== null && priceB !== null) return priceB - priceA;
-      if (priceA !== null && priceB === null) return -1;
-      if (priceA === null && priceB !== null) return 1;
-      return (a.name || '').localeCompare(b.name || '');
-    }
-  });
-}
-
-const sortedAsc = sortProductsByPrice(mixedProducts, 'asc');
+const sortedAsc = sortCatalogProducts(mixedProducts, 'price-asc');
 const ascOrderValid =
   sortedAsc[0].priceCOP === 250000 &&
   sortedAsc[1].priceCOP === 500000 &&
@@ -267,7 +237,7 @@ assert(
   `Orden obtenido: ${sortedAsc.map(p => `${p.name} ($${p.priceCOP})`).join(' -> ')}`
 );
 
-const sortedDesc = sortProductsByPrice(mixedProducts, 'desc');
+const sortedDesc = sortCatalogProducts(mixedProducts, 'price-desc');
 const descOrderValid =
   sortedDesc[0].priceCOP === 800000 &&
   sortedDesc[1].priceCOP === 500000 &&
@@ -319,14 +289,8 @@ const productExoticFamily: Product = {
 
 const catalogWithExotic = [...mixedProducts, productExoticFamily];
 
-// Generación dinámica de familias (lógica de StoreCollection)
-const dynamicFamilies = Array.from(
-  new Set(
-    catalogWithExotic
-      .map((p) => p.family)
-      .filter((fam): fam is string => Boolean(fam && typeof fam === 'string' && fam.trim().length > 0))
-  )
-).sort((a, b) => a.localeCompare(b, 'es'));
+// Generación dinámica de familias (servicio unificado)
+const dynamicFamilies = extractUniqueOlfactiveFamilies(catalogWithExotic);
 
 assert(
   'Escenario 8.1: Familias dinámicas detectan e incluyen "Aromática Acuática" automáticamente',

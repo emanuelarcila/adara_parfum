@@ -12,6 +12,56 @@ import {
   SalesChannel
 } from '../types';
 import { InventoryMovement } from '../types/firestore';
+import { resolveAvailableStock } from './productCatalogService';
+
+let movementSequence = 0;
+function createMovementId(): string {
+  movementSequence = (movementSequence + 1) % 100000;
+  return `mov-${Date.now()}-${String(movementSequence).padStart(5, '0')}`;
+}
+
+interface StockDeltaEntry {
+  productId: string;
+  variantId?: string;
+  productName: string;
+  delta: number;
+  reason: string;
+}
+
+function applyStockEntries(
+  currentProducts: Product[],
+  entries: StockDeltaEntry[],
+  adminUid: string
+): { updatedProducts: Product[]; movements: InventoryMovement[] } {
+  const workingProducts = [...currentProducts];
+  const movements: InventoryMovement[] = [];
+  const now = getColombiaNowString();
+
+  for (const entry of entries) {
+    if (entry.delta === 0) continue;
+    const prodIndex = workingProducts.findIndex((p) => p.id === entry.productId);
+    if (prodIndex < 0) continue;
+
+    const prod = workingProducts[prodIndex];
+    const prevStock = getAvailableStock(prod, entry.variantId);
+    const updatedProd = applyStockDeltaToProduct(prod, entry.delta, entry.variantId);
+    workingProducts[prodIndex] = updatedProd;
+
+    movements.push({
+      id: createMovementId(),
+      productId: prod.id,
+      productName: entry.productName,
+      previousStock: prevStock,
+      delta: entry.delta,
+      newStock: getAvailableStock(updatedProd, entry.variantId),
+      reason: entry.reason,
+      adminUid,
+      timestamp: now
+    });
+  }
+
+  return { updatedProducts: workingProducts, movements };
+}
 
 // ============================================================================
 // SECCIÓN 2: TIPOS Y CONTRATOS DEL SERVICIO
@@ -93,11 +143,7 @@ export function hasInventoryBeenDeducted(order: Order): boolean {
  * @returns Número entero con las unidades disponibles (mínimo 0).
  */
 export function getAvailableStock(product: Product, variantId?: string): number {
-  if (variantId && Array.isArray(product.variants) && product.variants.length > 0) {
-    const v = product.variants.find((item) => item.id === variantId);
-    if (v) return typeof v.stock === 'number' && !isNaN(v.stock) ? v.stock : 0;
-  }
-  return typeof product.stock === 'number' && !isNaN(product.stock) ? product.stock : 0;
+  return resolveAvailableStock(product, variantId);
 }
 
 /**
@@ -117,15 +163,16 @@ function applyStockDeltaToProduct(
   delta: number,
   variantId?: string
 ): Product {
-  const currentTotal = typeof product.stock === 'number' && !isNaN(product.stock) ? product.stock : 0;
+  const safeDelta = Number.isFinite(delta) ? Math.trunc(delta) : 0;
+  const currentTotal = typeof product.stock === 'number' && Number.isFinite(product.stock) ? product.stock : 0;
 
   if (variantId && Array.isArray(product.variants) && product.variants.length > 0) {
     let variantFound = false;
     const updatedVariants = product.variants.map((v) => {
       if (v.id === variantId) {
         variantFound = true;
-        const currentVStock = typeof v.stock === 'number' && !isNaN(v.stock) ? v.stock : 0;
-        return { ...v, stock: Math.max(0, currentVStock + delta) };
+        const currentVStock = typeof v.stock === 'number' && Number.isFinite(v.stock) ? v.stock : 0;
+        return { ...v, stock: Math.max(0, currentVStock + safeDelta) };
       }
       return v;
     });
@@ -143,7 +190,7 @@ function applyStockDeltaToProduct(
   // Stock genérico
   return {
     ...product,
-    stock: Math.max(0, currentTotal + delta)
+    stock: Math.max(0, currentTotal + safeDelta)
   };
 }
 
@@ -164,6 +211,57 @@ function applyStockDeltaToProduct(
  * @param adminUid - UID del cajero o administrador que asienta la venta.
  * @returns Objeto {@link InventoryServiceResult} con el catálogo actualizado, la orden marcada con `inventoryDeducted: true` y los movimientos.
  */
+function validateOrderItemsForDeduction(
+  currentProducts: Product[],
+  items: OrderItem[],
+  mode: 'sale' | 'confirm'
+): string | null {
+  const cumulativeByKey = new Map<string, number>();
+
+  for (const item of items) {
+    if (
+      !item ||
+      !item.quantity ||
+      !Number.isFinite(item.quantity) ||
+      item.quantity <= 0 ||
+      !Number.isInteger(item.quantity)
+    ) {
+      return `Cantidad inválida para '${item?.productName || 'producto'}'. Debe ser un número entero positivo.`;
+    }
+
+    const prod = currentProducts.find((p) => p.id === item.productId);
+    if (!prod) {
+      return mode === 'sale'
+        ? `La fragancia con ID '${item.productId}' no existe en el catálogo.`
+        : `Producto '${item.productId}' no encontrado en el catálogo.`;
+    }
+
+    const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
+    if (hasVariants) {
+      if (!item.variantId) {
+        return `La fragancia '${prod.name}' maneja variantes. Debe especificar la presentación.`;
+      }
+      const matchedVariant = prod.variants!.find((v) => v && v.id === item.variantId);
+      if (!matchedVariant) {
+        return `La presentación '${item.variantId}' de '${prod.name}' no existe en el catálogo.`;
+      }
+    }
+
+    const stockKey = item.variantId ? `${prod.id}::${item.variantId}` : prod.id;
+    const totalRequested = (cumulativeByKey.get(stockKey) || 0) + item.quantity;
+    cumulativeByKey.set(stockKey, totalRequested);
+
+    const available = getAvailableStock(prod, item.variantId);
+    if (available < totalRequested) {
+      return mode === 'sale'
+        ? `Stock insuficiente para '${prod.name}'. Disponibles: ${available}, solicitadas: ${totalRequested}.`
+        : `Stock insuficiente para confirmar '${prod.name}'. Disponibles: ${available}, solicitadas: ${totalRequested}.`;
+    }
+  }
+
+  return null;
+}
+
 export function registerManualSale(
   currentProducts: Product[],
   order: Order,
@@ -178,62 +276,29 @@ export function registerManualSale(
     };
   }
 
-  // 1. Validación estricta de existencias previas
-  for (const item of order.items) {
-    if (!item.quantity || item.quantity <= 0 || !Number.isInteger(item.quantity)) {
-      return {
-        success: false,
-        error: `Cantidad inválida para '${item.productName}'. Debe ser un número entero positivo.`,
-        updatedProducts: currentProducts,
-        movements: []
-      };
-    }
-
-    const prod = currentProducts.find((p) => p.id === item.productId);
-    if (!prod) {
-      return {
-        success: false,
-        error: `La fragancia con ID '${item.productId}' no existe en el catálogo.`,
-        updatedProducts: currentProducts,
-        movements: []
-      };
-    }
-
-    const available = getAvailableStock(prod, item.variantId);
-    if (available < item.quantity) {
-      return {
-        success: false,
-        error: `Stock insuficiente para '${prod.name}'. Disponibles: ${available}, solicitadas: ${item.quantity}.`,
-        updatedProducts: currentProducts,
-        movements: []
-      };
-    }
+  // 1. Validación estricta y acumulativa de existencias previas
+  const validationError = validateOrderItemsForDeduction(currentProducts, order.items, 'sale');
+  if (validationError) {
+    return {
+      success: false,
+      error: validationError,
+      updatedProducts: currentProducts,
+      movements: []
+    };
   }
 
   // 2. Aplicar deducción de stock y generar movimientos auditables
-  let workingProducts = [...currentProducts];
-  const movements: InventoryMovement[] = [];
-  const now = getColombiaNowString();
-
-  for (const item of order.items) {
-    const prodIndex = workingProducts.findIndex((p) => p.id === item.productId);
-    const prod = workingProducts[prodIndex];
-    const prevStock = getAvailableStock(prod, item.variantId);
-    const updatedProd = applyStockDeltaToProduct(prod, -item.quantity, item.variantId);
-    workingProducts[prodIndex] = updatedProd;
-
-    movements.push({
-      id: `mov-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      productId: prod.id,
+  const { updatedProducts: workingProducts, movements } = applyStockEntries(
+    currentProducts,
+    order.items.map((item) => ({
+      productId: item.productId,
+      variantId: item.variantId,
       productName: item.productName,
-      previousStock: prevStock,
       delta: -item.quantity,
-      newStock: getAvailableStock(updatedProd, item.variantId),
-      reason: `Venta manual confirmada (${order.reference})`,
-      adminUid,
-      timestamp: now
-    });
-  }
+      reason: `Venta manual confirmada (${order.reference})`
+    })),
+    adminUid
+  );
 
   const updatedOrder: Order = {
     ...order,
@@ -273,51 +338,38 @@ export function confirmOrderInventory(
     };
   }
 
-  // Validar disponibilidad
-  for (const item of order.items || []) {
-    const prod = currentProducts.find((p) => p.id === item.productId);
-    if (!prod) {
-      return {
-        success: false,
-        error: `Producto '${item.productId}' no encontrado en el catálogo.`,
-        updatedProducts: currentProducts,
-        movements: []
-      };
-    }
-    const available = getAvailableStock(prod, item.variantId);
-    if (available < item.quantity) {
-      return {
-        success: false,
-        error: `Stock insuficiente para confirmar '${prod.name}'. Disponibles: ${available}, solicitadas: ${item.quantity}.`,
-        updatedProducts: currentProducts,
-        movements: []
-      };
-    }
+  const items = Array.isArray(order.items) ? order.items : [];
+  if (items.length === 0) {
+    return {
+      success: false,
+      error: 'La orden no contiene ningún artículo para confirmar.',
+      updatedProducts: currentProducts,
+      movements: []
+    };
   }
 
-  let workingProducts = [...currentProducts];
-  const movements: InventoryMovement[] = [];
-  const now = getColombiaNowString();
+  // Validar disponibilidad acumulativa y cantidades enteras positivas
+  const validationError = validateOrderItemsForDeduction(currentProducts, items, 'confirm');
+  if (validationError) {
+    return {
+      success: false,
+      error: validationError,
+      updatedProducts: currentProducts,
+      movements: []
+    };
+  }
 
-  for (const item of order.items || []) {
-    const prodIndex = workingProducts.findIndex((p) => p.id === item.productId);
-    const prod = workingProducts[prodIndex];
-    const prevStock = getAvailableStock(prod, item.variantId);
-    const updatedProd = applyStockDeltaToProduct(prod, -item.quantity, item.variantId);
-    workingProducts[prodIndex] = updatedProd;
-
-    movements.push({
-      id: `mov-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      productId: prod.id,
+  const { updatedProducts: workingProducts, movements } = applyStockEntries(
+    currentProducts,
+    (order.items || []).map((item) => ({
+      productId: item.productId,
+      variantId: item.variantId,
       productName: item.productName,
-      previousStock: prevStock,
       delta: -item.quantity,
-      newStock: getAvailableStock(updatedProd, item.variantId),
-      reason: `Confirmación y reserva de inventario (${order.reference})`,
-      adminUid,
-      timestamp: now
-    });
-  }
+      reason: `Confirmación y reserva de inventario (${order.reference})`
+    })),
+    adminUid
+  );
 
   const updatedOrder: Order = {
     ...order,
@@ -365,32 +417,36 @@ export function cancelOrderInventory(
     };
   }
 
-  // Restituir unidades previamente descontadas
-  let workingProducts = [...currentProducts];
-  const movements: InventoryMovement[] = [];
-  const now = getColombiaNowString();
-
-  for (const item of order.items || []) {
-    const prodIndex = workingProducts.findIndex((p) => p.id === item.productId);
-    if (prodIndex >= 0) {
-      const prod = workingProducts[prodIndex];
-      const prevStock = getAvailableStock(prod, item.variantId);
-      const updatedProd = applyStockDeltaToProduct(prod, item.quantity, item.variantId);
-      workingProducts[prodIndex] = updatedProd;
-
-      movements.push({
-        id: `mov-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        productId: prod.id,
-        productName: item.productName,
-        previousStock: prevStock,
-        delta: item.quantity,
-        newStock: getAvailableStock(updatedProd, item.variantId),
-        reason: `Restitución por cancelación de pedido (${order.reference})`,
-        adminUid,
-        timestamp: now
-      });
+  const items = Array.isArray(order.items) ? order.items : [];
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item.quantity !== 'number' ||
+      !Number.isFinite(item.quantity) ||
+      item.quantity <= 0 ||
+      !Number.isInteger(item.quantity)
+    ) {
+      return {
+        success: false,
+        error: `Cantidad inválida al restituir pedido (${order.reference}).`,
+        updatedProducts: currentProducts,
+        movements: []
+      };
     }
   }
+
+  // Restituir unidades previamente descontadas
+  const { updatedProducts: workingProducts, movements } = applyStockEntries(
+    currentProducts,
+    items.map((item) => ({
+      productId: item.productId,
+      variantId: item.variantId,
+      productName: item.productName,
+      delta: item.quantity,
+      reason: `Restitución por cancelación de pedido (${order.reference})`
+    })),
+    adminUid
+  );
 
   const updatedOrder: Order = {
     ...order,
@@ -433,10 +489,19 @@ export function updateOrderQuantities(
   }
 
   for (const item of newItems) {
-    if (!item.quantity || item.quantity <= 0 || !Number.isInteger(item.quantity)) {
+    if (
+      !item ||
+      !item.quantity ||
+      !Number.isFinite(item.quantity) ||
+      item.quantity <= 0 ||
+      !Number.isInteger(item.quantity) ||
+      typeof item.unitPriceCOP !== 'number' ||
+      !Number.isFinite(item.unitPriceCOP) ||
+      item.unitPriceCOP < 0
+    ) {
       return {
         success: false,
-        error: `Cantidad inválida para '${item.productName}'.`,
+        error: `Cantidad o precio inválido para '${item?.productName || 'artículo'}'.`,
         updatedProducts: currentProducts,
         movements: []
       };
@@ -506,37 +571,29 @@ export function updateOrderQuantities(
   }
 
   // Aplicar diferencias
-  let workingProducts = [...currentProducts];
-  const movements: InventoryMovement[] = [];
-  const now = getColombiaNowString();
-
+  const deltaEntries: StockDeltaEntry[] = [];
   for (const key of allKeys) {
     const [productId, variantId] = key.split('::');
     const oldQty = oldItemMap.get(key) || 0;
     const newQty = newItemMap.get(key) || 0;
     const diff = newQty - oldQty;
-
     if (diff !== 0) {
-      const prodIndex = workingProducts.findIndex((p) => p.id === productId);
-      const prod = workingProducts[prodIndex];
-      const prevStock = getAvailableStock(prod, variantId);
-      // diff > 0 -> restar stock (-diff); diff < 0 -> sumar stock (+abs(diff))
-      const updatedProd = applyStockDeltaToProduct(prod, -diff, variantId);
-      workingProducts[prodIndex] = updatedProd;
-
-      movements.push({
-        id: `mov-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        productId: prod.id,
-        productName: prod.name,
-        previousStock: prevStock,
+      const prod = currentProducts.find((p) => p.id === productId);
+      deltaEntries.push({
+        productId,
+        variantId,
+        productName: prod?.name || productId,
         delta: -diff,
-        newStock: getAvailableStock(updatedProd, variantId),
-        reason: `Ajuste de cantidad en pedido ${order.reference} (${diff > 0 ? `+${diff}` : diff} uds)`,
-        adminUid,
-        timestamp: now
+        reason: `Ajuste de cantidad en pedido ${order.reference} (${diff > 0 ? `+${diff}` : diff} uds)`
       });
     }
   }
+
+  const { updatedProducts: workingProducts, movements } = applyStockEntries(
+    currentProducts,
+    deltaEntries,
+    adminUid
+  );
 
   const totalCOP = newItems.reduce((acc, it) => acc + it.quantity * it.unitPriceCOP, 0);
   const updatedOrder: Order = {
@@ -590,11 +647,31 @@ export function adjustManualStock(
 
   const prod = currentProducts[prodIndex];
 
-  // Si el producto tiene variantes definidas, exigir la variante a ajustar para evitar desincronizar stock
-  if (Array.isArray(prod.variants) && prod.variants.length > 0 && !variantId) {
+  // Si el producto tiene variantes definidas, exigir una variante existente para evitar desincronizar stock
+  if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+    if (!variantId) {
+      return {
+        success: false,
+        error: `La fragancia '${prod.name}' maneja inventario por variante. Debe especificar la presentación a ajustar.`,
+        updatedProducts: currentProducts,
+        movements: []
+      };
+    }
+    const matchedVariant = prod.variants.find((v) => v && v.id === variantId);
+    if (!matchedVariant) {
+      return {
+        success: false,
+        error: `La variante '${variantId}' no existe en '${prod.name}'.`,
+        updatedProducts: currentProducts,
+        movements: []
+      };
+    }
+  }
+
+  if (typeof delta !== 'number' || !Number.isFinite(delta) || !Number.isInteger(delta) || delta === 0) {
     return {
       success: false,
-      error: `La fragancia '${prod.name}' maneja inventario por variante. Debe especificar la presentación a ajustar.`,
+      error: 'La cantidad del ajuste debe ser un número entero distinto de cero.',
       updatedProducts: currentProducts,
       movements: []
     };
@@ -617,7 +694,7 @@ export function adjustManualStock(
   updatedProducts[prodIndex] = updatedProd;
 
   const movement: InventoryMovement = {
-    id: `mov-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    id: createMovementId(),
     productId: prod.id,
     productName: prod.name,
     previousStock: currentStock,
@@ -687,10 +764,11 @@ export function transitionOrderStatus(
     };
   }
 
-  // Retorno a 'pending' (consulta o revisión)
+  // Retorno a 'pending' (preservar bandera real de inventario para evitar doble deducción en pedidos legacy)
   const updatedOrder: Order = {
     ...order,
-    orderStatus: 'pending'
+    orderStatus: 'pending',
+    inventoryDeducted: hasInventoryBeenDeducted(order)
   };
   return {
     success: true,
@@ -779,13 +857,13 @@ export function createBaseOrder(
       ? item.unitPriceCOP
       : (item.product.priceCOP || null);
 
-    if (unitPrice === null || unitPrice <= 0) {
+    if (unitPrice === null || !Number.isFinite(unitPrice) || unitPrice <= 0) {
       return {
         success: false,
         error: `El producto '${item.product.name}' requiere consulta de precio.`
       };
     }
-    if (!item.quantity || item.quantity <= 0) {
+    if (!item.quantity || !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isInteger(item.quantity)) {
       return { success: false, error: `Cantidad inválida para '${item.product.name}'.` };
     }
   }
@@ -862,8 +940,8 @@ export function createWhatsAppOrder(
 
   if (!res.success || !res.order) return res;
 
-  // Garantizar prefijo exacto de ID histórico para trazabilidad de WhatsApp
-  res.order.id = `ord-wa-${Date.now()}`;
+  // Garantizar prefijo histórico y unicidad en llamadas rápidas consecutivas
+  res.order.id = res.order.id.replace(/^ord-/, 'ord-wa-');
 
   return res;
 }

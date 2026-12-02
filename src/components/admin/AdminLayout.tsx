@@ -13,6 +13,7 @@ import {
   LogOut
 } from 'lucide-react';
 import { DateRange, Product, Order } from '../../types';
+import { getColombiaDateParts } from '../../services/commercialAnalyticsService';
 import { AdminNotificationsCenter } from './AdminNotificationsCenter';
 
 /**
@@ -84,12 +85,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'reports', label: 'Informes Comerciales', icon: BarChart3 }
   ];
 
+  const currentColombiaYear = getColombiaDateParts().year;
   const periodOptions: { id: DateRange; label: string }[] = [
     { id: 'today', label: 'Hoy' },
     { id: 'week', label: 'Esta Semana' },
     { id: 'month', label: 'Este Mes' },
     { id: 'quarter', label: 'Trimestre' },
-    { id: 'year', label: 'Año 2026' }
+    { id: 'year', label: `Año ${currentColombiaYear}` }
   ];
 
   return (

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowUp } from 'lucide-react';
+import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
  * Propiedades del pie de página de la boutique pública.
@@ -16,13 +17,23 @@ interface StoreFooterProps {
  * Incluye el monograma de la marca, enlaces de navegación interna a las secciones del catálogo,
  * canales de concierge y atención personalizada, información de la boutique en Bogotá,
  * botón interactivo para volver al inicio ('scroll to top') y gatillo discreto de acceso al panel privado.
+ * En escritorio (`desktopPassthrough === true`) conserva comportamiento y transiciones intactas;
+ * en móviles adapta desplazamientos suaves y transiciones según el perfil del motor adaptativo.
  *
  * @param props - Propiedades del componente {@link StoreFooterProps}.
  * @returns Elemento JSX representativo del pie de página.
  */
 export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenAdmin }) => {
+  const { desktopPassthrough, profile, isAnimationAllowed } = useAdaptiveExperience();
+  const allowModerate = desktopPassthrough || isAnimationAllowed('moderate');
+  const isBasicMobile = !desktopPassthrough && profile === 'BASIC';
+  const colorTransition = desktopPassthrough || allowModerate ? 'color 0.2s ease' : 'none';
+
   const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({
+      top: 0,
+      behavior: desktopPassthrough || (!isBasicMobile && allowModerate) ? 'smooth' : 'auto'
+    });
   };
 
   return (
@@ -65,7 +76,7 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenAdmin }) => {
             </div>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <li>
-                <a href="#coleccion" style={{ color: 'var(--color-text-secondary)', fontSize: '13px', textDecoration: 'none', transition: 'color 0.2s' }}>
+                <a href="#coleccion" style={{ color: 'var(--color-text-secondary)', fontSize: '13px', textDecoration: 'none', transition: colorTransition }}>
                   Colección de Extractos
                 </a>
               </li>
@@ -115,7 +126,7 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenAdmin }) => {
                 fontSize: '11px',
                 cursor: 'pointer',
                 padding: '4px 0',
-                transition: 'color 0.2s ease',
+                transition: colorTransition,
                 letterSpacing: '0.04em'
               }}
               onMouseEnter={(event) => (event.currentTarget.style.color = 'var(--color-gold)')}
@@ -139,7 +150,8 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenAdmin }) => {
               color: 'var(--color-text-secondary)',
               fontSize: '11px',
               letterSpacing: '0.1em',
-              textTransform: 'uppercase'
+              textTransform: 'uppercase',
+              transition: colorTransition
             }}
           >
             <span>Volver arriba</span>

@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Product, OlfactiveFamily } from '../../types';
-import { formatCOP, getProductImageUrl, resolveImageUrl } from '../../data/mockData';
+import { formatCOP, getProductImageUrl, resolveImageUrl, OFFICIAL_IMAGE_PRESETS } from '../../data/mockData';
+import { extractUniqueOlfactiveFamilies, getProductTotalStock, isProductCriticalStock } from '../../services/productCatalogService';
+import { ProductImage } from '../common/ProductImage';
 import { Plus, Search, Edit2, Pause, Play, Trash2, X } from 'lucide-react';
 
 /**
@@ -94,23 +96,33 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedPrice = formPrice !== '' && Number(formPrice) > 0 ? Number(formPrice) : null;
-    const parsedStock = Math.max(0, Number(formStock) || 0);
+    const cleanName = formName.trim();
+    if (!cleanName) return;
 
-    const resolvedImage = formImage.trim()
-      ? formImage.trim()
-      : (editingProduct?.image || getProductImageUrl({ id: editingProduct?.id, name: formName, family: formFamily }));
+    const rawPrice = formPrice === '' ? NaN : Number(formPrice);
+    const parsedPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice) : null;
+    const rawStock = Number(formStock);
+    const parsedStock = Number.isFinite(rawStock) ? Math.max(0, Math.floor(rawStock)) : 0;
+    const rawThreshold = Number(formThreshold);
+    const parsedThreshold = Number.isFinite(rawThreshold) && rawThreshold >= 1 ? Math.floor(rawThreshold) : 3;
+    const rawIntensity = formIntensity === '' ? NaN : Number(formIntensity);
+    const parsedIntensity = Number.isFinite(rawIntensity) && rawIntensity > 0 ? Math.min(5, Math.max(1, Math.round(rawIntensity))) : null;
+
+    const safeInputImage = formImage.trim() ? resolveImageUrl(formImage.trim()) : '';
+    const resolvedImage = safeInputImage
+      ? safeInputImage
+      : (editingProduct?.image || getProductImageUrl({ id: editingProduct?.id, name: cleanName, family: formFamily }));
 
     // Preservación estricta de variantes y acordes preexistentes al editar datos generales del producto
     const updated: Product = {
       id: editingProduct ? editingProduct.id : `adara-${Date.now()}`,
-      name: formName.trim(),
+      name: cleanName,
       subtitle: formSubtitle.trim() ? formSubtitle.trim() : null,
       brand: formBrand.trim() || (editingProduct ? editingProduct.brand : 'Sin marca asignada'),
       volume: formVolume.trim() ? formVolume.trim() : null,
       priceCOP: parsedPrice,
       stock: parsedStock,
-      threshold: Number(formThreshold) || 3,
+      threshold: parsedThreshold,
       family: formFamily,
       status: editingProduct ? editingProduct.status : 'active',
       description: formDesc.trim() ? formDesc.trim() : null,
@@ -119,7 +131,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
       notesBase: formBase ? formBase.split(',').map((s) => s.trim()).filter(Boolean) : [],
       image: resolvedImage,
       featured: editingProduct ? editingProduct.featured : false,
-      intensity: formIntensity !== '' && Number(formIntensity) > 0 ? Number(formIntensity) : null,
+      intensity: parsedIntensity,
       ...(editingProduct?.accords ? { accords: editingProduct.accords } : {}),
       ...(editingProduct?.variants ? { variants: editingProduct.variants } : {})
     };
@@ -128,11 +140,13 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
     setIsModalOpen(false);
   };
 
+  const availableFamilies = useMemo(() => extractUniqueOlfactiveFamilies(products), [products]);
+
   const filtered = products.filter((p) => {
     const matchSearch =
       search === '' ||
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.family.toLowerCase().includes(search.toLowerCase());
+      (p.name || '').toLowerCase().includes(search.toLowerCase()) ||
+      (p.family || '').toLowerCase().includes(search.toLowerCase());
     const matchFamily = filterFamily === 'all' || p.family === filterFamily;
     return matchSearch && matchFamily;
   });
@@ -241,10 +255,11 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
             }}
           >
             <option value="all">Todas las familias</option>
-            <option value="Oriental & Ámbar">Oriental & Ámbar</option>
-            <option value="Cuero & Humo">Cuero & Humo</option>
-            <option value="Floral Oscuro">Floral Oscuro</option>
-            <option value="Amaderada">Amaderada</option>
+            {availableFamilies.map((fam) => (
+              <option key={fam} value={fam}>
+                {fam}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -252,9 +267,9 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
       {/* Products Table */}
       <div
         className="liquid-glass-card"
-        style={{ borderRadius: '6px', overflow: 'hidden' }}
+        style={{ borderRadius: '6px', overflowX: 'auto' }}
       >
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+        <table style={{ width: '100%', minWidth: '680px', borderCollapse: 'collapse', fontSize: '13px' }}>
           <thead>
             <tr style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', textAlign: 'left' }}>
               <th style={{ padding: '14px 20px', textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: '10px' }}>Producto</th>
@@ -267,45 +282,19 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
           </thead>
           <tbody>
             {filtered.map((product) => {
-              const isLowStock = product.stock <= (product.threshold ?? 3);
+              const totalStock = getProductTotalStock(product);
+              const isLowStock = isProductCriticalStock(product);
               return (
                 <tr key={product.id} style={{ borderBottom: '1px solid rgba(56, 48, 36, 0.35)' }}>
                   <td style={{ padding: '14px 20px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                      {(() => {
-                        const displayImg = getProductImageUrl(product);
-                        return displayImg ? (
-                          <img
-                            src={displayImg}
-                            alt={product.name}
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                            style={{
-                              width: '44px',
-                              height: '52px',
-                              objectFit: 'cover',
-                              borderRadius: '4px',
-                              backgroundColor: '#111'
-                            }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: '44px',
-                              height: '52px',
-                              borderRadius: '4px',
-                              backgroundColor: '#161614',
-                              border: '1px solid rgba(198, 161, 91, 0.2)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center'
-                            }}
-                          >
-                            <span style={{ fontSize: '9px', color: 'var(--color-gold)', fontWeight: 700 }}>ADR</span>
-                          </div>
-                        );
-                      })()}
+                      <div style={{ width: '44px', height: '52px', flexShrink: 0, borderRadius: '4px', overflow: 'hidden', backgroundColor: '#111' }}>
+                        <ProductImage
+                          product={product}
+                          fallbackSize="thumb"
+                          imgStyle={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      </div>
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--color-ivory)' }}>{product.name}</div>
                         <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
@@ -337,7 +326,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                         color: isLowStock ? 'var(--color-warning)' : 'var(--color-ivory)'
                       }}
                     >
-                      {product.stock} uds {isLowStock && '· Bajo'}
+                      {totalStock} uds {isLowStock && '· Bajo'}
                     </span>
                   </td>
                   <td style={{ padding: '14px' }}>
@@ -352,18 +341,24 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                         backgroundColor:
                           product.status === 'active'
                             ? 'rgba(74, 222, 128, 0.12)'
-                            : product.status === 'paused'
+                            : product.status === 'paused' || product.status === 'draft'
                             ? 'rgba(251, 191, 36, 0.12)'
                             : 'rgba(248, 113, 113, 0.12)',
                         color:
                           product.status === 'active'
                             ? 'var(--color-success)'
-                            : product.status === 'paused'
+                            : product.status === 'paused' || product.status === 'draft'
                             ? 'var(--color-warning)'
                             : 'var(--color-danger)'
                       }}
                     >
-                      {product.status === 'active' ? 'Activo' : product.status === 'paused' ? 'Pausado' : 'Agotado'}
+                      {product.status === 'active'
+                        ? 'Activo'
+                        : product.status === 'paused'
+                        ? 'Pausado'
+                        : product.status === 'draft'
+                        ? 'Borrador'
+                        : 'Agotado'}
                     </span>
                   </td>
                   <td style={{ padding: '14px 20px', textAlign: 'right' }}>
@@ -688,7 +683,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                     placeholder="Ej. /images/oud_royal.jpg o URL web"
                     style={{ flex: 1, padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '12px' }}
                   />
-                  {formImage ? (
+                  {formImage && resolveImageUrl(formImage) ? (
                     <img
                       src={resolveImageUrl(formImage)}
                       alt="Previsualización"
@@ -705,14 +700,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                   <span style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                     Oficiales:
                   </span>
-                  {[
-                    { label: 'Oud Royal', path: '/images/oud_royal.jpg' },
-                    { label: 'Rose Noire', path: '/images/rose_noire.jpg' },
-                    { label: 'Ambre Impérial', path: '/images/ambre_imperial.jpg' },
-                    { label: 'Cuir Sauvage', path: '/images/cuir_sauvage.jpg' },
-                    { label: 'Santal Blanc', path: '/images/santal_blanc.jpg' },
-                    { label: 'Hero Monolito', path: '/images/hero_adara.jpg' }
-                  ].map((preset) => (
+                  {OFFICIAL_IMAGE_PRESETS.map((preset) => (
                     <button
                       key={preset.path}
                       type="button"

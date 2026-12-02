@@ -14,7 +14,6 @@ import {
   type User,
   type Unsubscribe
 } from 'firebase/auth';
-import { getFirestore, type Firestore } from 'firebase/firestore';
 
 // ============================================================================
 // SECCIÓN 2: CONFIGURACIÓN E INICIALIZACIÓN DEL SDK DE FIREBASE
@@ -27,13 +26,15 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
  * Si no están definidas en .env.local, no se inicializan los servicios y se emite
  * una advertencia explícita en consola sin inventar credenciales ni aplicar fallbacks ficticios.
  */
+const hasViteEnv = typeof import.meta !== 'undefined' && Boolean(import.meta.env);
+
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+  apiKey: hasViteEnv ? import.meta.env.VITE_FIREBASE_API_KEY : undefined,
+  authDomain: hasViteEnv ? import.meta.env.VITE_FIREBASE_AUTH_DOMAIN : undefined,
+  projectId: hasViteEnv ? import.meta.env.VITE_FIREBASE_PROJECT_ID : undefined,
+  storageBucket: hasViteEnv ? import.meta.env.VITE_FIREBASE_STORAGE_BUCKET : undefined,
+  messagingSenderId: hasViteEnv ? import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID : undefined,
+  appId: hasViteEnv ? import.meta.env.VITE_FIREBASE_APP_ID : undefined,
 };
 
 // Comprobación de presencia de las variables críticas necesarias para Firebase Web SDK
@@ -53,12 +54,10 @@ export const isFirebaseConfigured: boolean = missingKeys.length === 0;
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
-let db: Firestore | null = null;
 
 if (isFirebaseConfigured) {
   app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
 } else {
   // Manejo claro y seguro ante ausencia de variables de entorno
   console.warn(
@@ -147,7 +146,7 @@ export function subscribeToAuth(callback: (user: User | null) => void): Unsubscr
  * cargada exclusivamente desde la variable de entorno de Vite VITE_ADMIN_UIDS.
  * No es modificable en tiempo de ejecución desde el cliente.
  */
-const rawAdminUIDs = (import.meta.env.VITE_ADMIN_UIDS as string | undefined) || '';
+const rawAdminUIDs = (hasViteEnv ? (import.meta.env.VITE_ADMIN_UIDS as string | undefined) : '') || '';
 export const AUTHORIZED_ADMIN_UIDS: readonly string[] = Object.freeze(
   rawAdminUIDs
     .split(',')
@@ -183,6 +182,6 @@ export function isUserAdmin(user: User | null | undefined): boolean {
   return AUTHORIZED_ADMIN_UIDS.includes(user.uid.trim());
 }
 
-export { app, auth, db };
+export { app, auth };
 export type { User };
 

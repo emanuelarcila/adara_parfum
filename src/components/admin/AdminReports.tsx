@@ -8,27 +8,6 @@ import {
 } from '../../services/commercialAnalyticsService';
 import { Download, PieChart, Layers, CheckCircle2, AlertCircle } from 'lucide-react';
 
-/**
- * Datos de demostración históricos conservados en el código como referencia arquitectónica.
- * No se mezclan con las estadísticas dinámicas reales calculadas a partir de `orders`.
- */
-export const DEMO_FAMILY_REVENUE_BREAKDOWN = [
-  { family: 'Oriental & Ámbar', percent: 46, ratio: 0.46, color: 'var(--color-gold)' },
-  { family: 'Floral Oscuro', percent: 26, ratio: 0.26, color: 'var(--color-gold-deep)' },
-  { family: 'Amaderada Noble', percent: 18, ratio: 0.18, color: '#a68345' },
-  { family: 'Cuero & Humo', percent: 10, ratio: 0.10, color: 'var(--color-border)' }
-];
-
-export const DEMO_CHANNEL_BREAKDOWN = [
-  { channel: 'WhatsApp Concierge', percent: 48, share: 'Conversión directa y asesoría VIP' },
-  { channel: 'Tienda Web ADARA', percent: 32, share: 'Catálogo online y compras directas' },
-  { channel: 'Boutique Bogotá', percent: 14, share: 'Experiencia física en sala de cata' },
-  { channel: 'Distribuidores Aliados', percent: 6, share: 'Concept stores autorizadas' }
-];
-
-/**
- * Propiedades del módulo de informes comerciales y exportación de datos.
- */
 interface AdminReportsProps {
   /** Periodo temporal activo para la agregación de ventas y órdenes. */
   selectedPeriod: DateRange;
@@ -36,6 +15,8 @@ interface AdminReportsProps {
   orders?: Order[];
   /** Catálogo de productos para asociar familias olfativas a las líneas vendidas. */
   products?: Product[];
+  /** Callback opcional para emitir notificaciones toast no bloqueantes. */
+  onNotify?: (type: 'success' | 'warning' | 'info', title: string, message?: string) => void;
 }
 
 const CHANNELS_CONFIG: {
@@ -79,7 +60,8 @@ const CHANNELS_CONFIG: {
 export const AdminReports: React.FC<AdminReportsProps> = ({
   selectedPeriod,
   orders = [],
-  products = []
+  products = [],
+  onNotify
 }) => {
   const [downloadSuccess, setDownloadSuccess] = useState(false);
 
@@ -91,7 +73,9 @@ export const AdminReports: React.FC<AdminReportsProps> = ({
 
   const handleExport = () => {
     if (periodOrders.length === 0) {
-      alert('No se encontraron pedidos registrados en el periodo seleccionado para exportar.');
+      if (onNotify) {
+        onNotify('warning', 'Sin pedidos para exportar', 'No hay registros en el periodo seleccionado.');
+      }
       return;
     }
 
@@ -109,19 +93,28 @@ export const AdminReports: React.FC<AdminReportsProps> = ({
       'Articulos'
     ];
 
+    const escapeCsvCell = (raw: unknown): string => {
+      const str = String(raw ?? '');
+      // Neutralizar CSV Formula Injection (=, +, -, @, tab, CR, incluyendo espacios iniciales) y escapar comillas
+      const safe = /^\s*[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+
     const rows = periodOrders.map((ord) => [
-      `"${ord.reference || ord.id}"`,
-      `"${ord.date}"`,
-      `"${ord.channel}"`,
-      `"${ord.customerName}"`,
-      `"${ord.customerCity || ''}"`,
-      `"${ord.customerPhone || ''}"`,
-      ord.totalCOP || 0,
-      `"${ord.paymentStatus}"`,
-      `"${ord.orderStatus}"`,
-      `"${(ord.items || [])
-        .map((i) => `${i.productName} (x${i.quantity})`)
-        .join('; ')}"`
+      escapeCsvCell(ord.reference || ord.id),
+      escapeCsvCell(ord.date),
+      escapeCsvCell(ord.channel),
+      escapeCsvCell(ord.customerName),
+      escapeCsvCell(ord.customerCity || ''),
+      escapeCsvCell(ord.customerPhone || ''),
+      Number.isFinite(ord.totalCOP) ? ord.totalCOP : 0,
+      escapeCsvCell(ord.paymentStatus),
+      escapeCsvCell(ord.orderStatus),
+      escapeCsvCell(
+        (ord.items || [])
+          .map((i) => `${i.productName} (x${i.quantity})`)
+          .join('; ')
+      )
     ]);
 
     const csvContent =
@@ -276,7 +269,7 @@ export const AdminReports: React.FC<AdminReportsProps> = ({
                     <div
                       style={{
                         height: '100%',
-                        width: `${item.percent}%`,
+                        width: `${Math.min(100, Math.max(0, item.percent))}%`,
                         backgroundColor: item.color,
                         borderRadius: '3px',
                         transition: 'width 0.4s ease'

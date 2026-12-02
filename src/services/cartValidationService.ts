@@ -2,7 +2,8 @@
 // SECCIÓN 1: IMPORTACIONES Y DEPENDENCIAS
 // ============================================================================
 
-import { Product, CartItem, ProductVariantItem } from '../types';
+import { Product, CartItem, getCartItemKey } from '../types';
+import { findProductVariant, hasProductVariants } from './productCatalogService';
 
 // ============================================================================
 // SECCIÓN 2: TIPOS Y NOTIFICACIONES DE VALIDACIÓN
@@ -100,12 +101,37 @@ export function reconcileCartWithCatalog(
     return { validItems: [], notices: [], hasChanges: false, totalCOP: 0 };
   }
 
-  for (const item of cartItems) {
-    if (!item || !item.product || !item.product.id) {
+  const mergedByKey = new Map<string, CartItem>();
+
+  for (const rawItem of cartItems) {
+    if (!rawItem || !rawItem.product || typeof rawItem.product.id !== 'string' || !rawItem.product.id.trim()) {
       hasChanges = true;
       continue;
     }
 
+    const rawQty =
+      typeof rawItem.quantity === 'number' && Number.isFinite(rawItem.quantity)
+        ? Math.floor(rawItem.quantity)
+        : 1;
+    const normalizedQty = Math.max(1, rawQty);
+    if (normalizedQty !== rawItem.quantity) {
+      hasChanges = true;
+    }
+
+    const key = getCartItemKey(rawItem.product.id.trim(), rawItem.variantId || undefined);
+    const existing = mergedByKey.get(key);
+    if (existing) {
+      hasChanges = true;
+      existing.quantity += normalizedQty;
+    } else {
+      mergedByKey.set(key, {
+        ...rawItem,
+        quantity: normalizedQty
+      });
+    }
+  }
+
+  for (const item of mergedByKey.values()) {
     // 1. Buscar producto en catálogo autoritativo
     const authoritativeProduct = catalog.find((p) => p.id === item.product.id);
     if (!authoritativeProduct || authoritativeProduct.status !== 'active') {
@@ -120,110 +146,100 @@ export function reconcileCartWithCatalog(
       continue;
     }
 
-    // Cantidad normalizada como entero >= 1
-    const rawQty = typeof item.quantity === 'number' && !isNaN(item.quantity) ? Math.floor(item.quantity) : 1;
-    let effectiveQty = Math.max(1, rawQty);
-    if (effectiveQty !== item.quantity) {
+    let effectiveQty = item.quantity;
+
+    // 2. Resolver fuente autoritativa (variante o producto plano) de manera unificada
+    const productHasVariants = hasProductVariants(authoritativeProduct);
+    if (productHasVariants && !item.variantId) {
       hasChanges = true;
+      notices.push({
+        productId: authoritativeProduct.id,
+        productName: authoritativeProduct.name,
+        type: 'variant_missing',
+        message: `'${authoritativeProduct.name}' requiere seleccionar una presentación válida y se removió de la bolsa.`
+      });
+      continue;
     }
 
-    // 2. Manejo de variantes multi-presentación (30ml, 50ml, 100ml)
-    if (item.variantId && Array.isArray(authoritativeProduct.variants) && authoritativeProduct.variants.length > 0) {
-      const authoritativeVariant = authoritativeProduct.variants.find((v) => v.id === item.variantId);
+    const withVariants = Boolean(item.variantId && productHasVariants);
+    const authoritativeVariant = withVariants
+      ? findProductVariant(authoritativeProduct, item.variantId)
+      : undefined;
 
-      if (!authoritativeVariant || authoritativeVariant.status === 'paused') {
-        hasChanges = true;
-        notices.push({
-          productId: authoritativeProduct.id,
-          variantId: item.variantId,
-          productName: authoritativeProduct.name,
-          type: 'variant_missing',
-          message: `La presentación seleccionada de '${authoritativeProduct.name}' ya no está disponible.`
-        });
-        continue;
-      }
-
-      // Validar precio autoritativo de la variante
-      const expectedPrice = typeof authoritativeVariant.priceCOP === 'number' && authoritativeVariant.priceCOP > 0
-        ? authoritativeVariant.priceCOP
-        : null;
-
-      if (expectedPrice !== null && item.unitPriceCOP !== expectedPrice) {
-        hasChanges = true;
-        notices.push({
-          productId: authoritativeProduct.id,
-          variantId: authoritativeVariant.id,
-          productName: `${authoritativeProduct.name} (${authoritativeVariant.volume})`,
-          type: 'price_corrected',
-          message: `El precio de '${authoritativeProduct.name} (${authoritativeVariant.volume})' se actualizó al valor oficial del catálogo.`,
-          previousValue: item.unitPriceCOP ?? undefined,
-          newValue: expectedPrice
-        });
-      }
-
-      // Validar stock disponible de la variante
-      const maxVariantStock = typeof authoritativeVariant.stock === 'number' ? authoritativeVariant.stock : 0;
-      if (maxVariantStock > 0 && effectiveQty > maxVariantStock) {
-        hasChanges = true;
-        notices.push({
-          productId: authoritativeProduct.id,
-          variantId: authoritativeVariant.id,
-          productName: `${authoritativeProduct.name} (${authoritativeVariant.volume})`,
-          type: 'quantity_clamped',
-          message: `La cantidad solicitada de '${authoritativeProduct.name} (${authoritativeVariant.volume})' superaba las ${maxVariantStock} uds disponibles y fue ajustada.`,
-          previousValue: effectiveQty,
-          newValue: maxVariantStock
-        });
-        effectiveQty = maxVariantStock;
-      }
-
-      validItems.push({
-        product: authoritativeProduct,
-        variantId: authoritativeVariant.id,
-        volume: authoritativeVariant.volume || item.volume,
-        unitPriceCOP: expectedPrice,
-        quantity: effectiveQty
+    if (withVariants && (!authoritativeVariant || authoritativeVariant.status === 'paused')) {
+      hasChanges = true;
+      notices.push({
+        productId: authoritativeProduct.id,
+        variantId: item.variantId,
+        productName: authoritativeProduct.name,
+        type: 'variant_missing',
+        message: `La presentación seleccionada de '${authoritativeProduct.name}' ya no está disponible.`
       });
-    } else {
-      // 3. Manejo estándar de producto sin variantes
-      const expectedPrice = typeof authoritativeProduct.priceCOP === 'number' && authoritativeProduct.priceCOP > 0
-        ? authoritativeProduct.priceCOP
+      continue;
+    }
+
+    const sourceEntity = authoritativeVariant || authoritativeProduct;
+    const displayLabel = authoritativeVariant
+      ? `${authoritativeProduct.name} (${authoritativeVariant.volume})`
+      : authoritativeProduct.name;
+
+    const expectedPrice =
+      typeof sourceEntity.priceCOP === 'number' && Number.isFinite(sourceEntity.priceCOP) && sourceEntity.priceCOP > 0
+        ? sourceEntity.priceCOP
         : null;
 
-      if (expectedPrice !== null && item.unitPriceCOP !== expectedPrice) {
-        hasChanges = true;
-        notices.push({
-          productId: authoritativeProduct.id,
-          productName: authoritativeProduct.name,
-          type: 'price_corrected',
-          message: `El precio de '${authoritativeProduct.name}' se actualizó al valor oficial del catálogo.`,
-          previousValue: item.unitPriceCOP ?? undefined,
-          newValue: expectedPrice
-        });
-      }
-
-      const maxProductStock = typeof authoritativeProduct.stock === 'number' ? authoritativeProduct.stock : 0;
-      if (maxProductStock > 0 && effectiveQty > maxProductStock) {
-        hasChanges = true;
-        notices.push({
-          productId: authoritativeProduct.id,
-          productName: authoritativeProduct.name,
-          type: 'quantity_clamped',
-          message: `La cantidad de '${authoritativeProduct.name}' se ajustó a las ${maxProductStock} unidades disponibles.`,
-          previousValue: effectiveQty,
-          newValue: maxProductStock
-        });
-        effectiveQty = maxProductStock;
-      }
-
-      validItems.push({
-        product: authoritativeProduct,
-        variantId: undefined,
-        volume: authoritativeProduct.volume || item.volume || undefined,
-        unitPriceCOP: expectedPrice,
-        quantity: effectiveQty
+    if (expectedPrice !== null && item.unitPriceCOP !== expectedPrice) {
+      hasChanges = true;
+      notices.push({
+        productId: authoritativeProduct.id,
+        variantId: authoritativeVariant?.id,
+        productName: displayLabel,
+        type: 'price_corrected',
+        message: `El precio de '${displayLabel}' se actualizó al valor oficial del catálogo.`,
+        previousValue: item.unitPriceCOP ?? undefined,
+        newValue: expectedPrice
       });
     }
+
+    const maxStock =
+      typeof sourceEntity.stock === 'number' && Number.isFinite(sourceEntity.stock)
+        ? Math.max(0, Math.floor(sourceEntity.stock))
+        : 0;
+    if (maxStock <= 0 || authoritativeVariant?.status === 'sold-out') {
+      hasChanges = true;
+      notices.push({
+        productId: authoritativeProduct.id,
+        variantId: authoritativeVariant?.id,
+        productName: displayLabel,
+        type: authoritativeVariant ? 'variant_missing' : 'item_removed',
+        message: `'${displayLabel}' se quedó sin existencias disponibles y se removió de la bolsa.`
+      });
+      continue;
+    }
+
+    if (effectiveQty > maxStock) {
+      hasChanges = true;
+      notices.push({
+        productId: authoritativeProduct.id,
+        variantId: authoritativeVariant?.id,
+        productName: displayLabel,
+        type: 'quantity_clamped',
+        message: `La cantidad solicitada de '${displayLabel}' superaba las ${maxStock} uds disponibles y fue ajustada.`,
+        previousValue: effectiveQty,
+        newValue: maxStock
+      });
+      effectiveQty = maxStock;
+    }
+
+    validItems.push({
+      product: authoritativeProduct,
+      variantId: authoritativeVariant?.id,
+      volume: authoritativeVariant
+        ? authoritativeVariant.volume || item.volume
+        : authoritativeProduct.volume || item.volume || undefined,
+      unitPriceCOP: expectedPrice,
+      quantity: effectiveQty
+    });
   }
 
   // Recalcular subtotal consolidado sobre precios verificados

@@ -1,7 +1,35 @@
 import React, { useState, useMemo } from 'react';
-import { Product, isPurchasableProduct, isPricedProduct, isPurchasableVariant, isPricedVariant } from '../../types';
-import { formatCOP, formatProductPrice, getProductImageUrl } from '../../data/mockData';
-import { Eye, Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { Product } from '../../types';
+import {
+  CatalogSortOption,
+  extractUniqueOlfactiveFamilies,
+  getProductCommercialSummary,
+  matchesProductSearch,
+  sortCatalogProducts
+} from '../../services/productCatalogService';
+import { ProductImage } from '../common/ProductImage';
+import { useAdaptiveExperience } from '../../engine/adaptive';
+import { Eye, Plus, SlidersHorizontal } from 'lucide-react';
+
+/**
+ * Configuración visual preservada para escritorio y perfil móvil ADVANCED sin degradación.
+ */
+const FULL_COLLECTION_VISUAL = {
+  toolbarClassName: 'liquid-glass collection-toolbar',
+  cardClassName: 'liquid-glass-card collection-card',
+  pillTransition: 'all 0.25s ease',
+  selectBackgroundColor: 'rgba(23, 23, 20, 0.9)',
+  selectTransition: undefined as string | undefined,
+  cardOverlayGradient: 'linear-gradient(to top, rgba(11, 11, 10, 0.85) 0%, transparent 45%)',
+  familyTagBg: 'rgba(11, 11, 10, 0.88)',
+  stockBadgeBg: 'rgba(23, 23, 20, 0.9)',
+  intensityBadgeBg: 'rgba(11, 11, 10, 0.75)',
+  titleTransition: 'color 0.2s ease',
+  eyeBackgroundColor: 'rgba(23, 23, 20, 0.8)',
+  eyeTransition: 'all 0.2s ease',
+  ctaTransition: 'all 0.25s ease',
+  enableHoverHandlers: true
+};
 
 /**
  * Propiedades para la galería de la colección de perfumes en la tienda pública.
@@ -25,6 +53,9 @@ interface StoreCollectionProps {
  * ordenamientos deterministas (destacados, precios ascendentes/descendentes, alfabético)
  * y cálculo dinámico de etiquetas de precio ("Desde $ X" o "Bajo consulta") según la presencia
  * de variantes por volumen (30ml, 50ml, 100ml) y existencias disponibles.
+ * En escritorio (`desktopPassthrough === true`) conserva intactos estilos, zoom hover, sombras y
+ * transiciones originales; en móviles y tabletas adapta progresivamente la barra y tarjetas
+ * según el perfil del ADARA Adaptive Experience Engine (BASIC, BALANCED, ADVANCED).
  *
  * @param props - Propiedades del componente {@link StoreCollectionProps}.
  * @returns Elemento JSX con la grilla de tarjetas de fragancias y barra de herramientas.
@@ -36,19 +67,12 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   onAddToCart
 }) => {
   const [selectedFamily, setSelectedFamily] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name'>('featured');
+  const [sortBy, setSortBy] = useState<CatalogSortOption>('featured');
 
   // Familias olfativas dinámicas: extraídas automáticamente de los productos presentes
   // sin excluir ninguna categoría válida del catálogo maestro o de futuras cargas
   const families = useMemo(() => {
-    const uniqueFamilies = Array.from(
-      new Set(
-        products
-          .map((p) => p.family)
-          .filter((fam): fam is string => Boolean(fam && typeof fam === 'string' && fam.trim().length > 0))
-      )
-    ).sort((a, b) => a.localeCompare(b, 'es'));
-
+    const uniqueFamilies = extractUniqueOlfactiveFamilies(products);
     return [
       { id: 'all', label: 'Todas las Familias' },
       ...uniqueFamilies.map((fam) => ({ id: fam, label: fam }))
@@ -56,50 +80,72 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   }, [products]);
 
   const filteredProducts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-
-    return products
-      .filter((product) => {
-        const matchesFamily = selectedFamily === 'all' || product.family === selectedFamily;
-        if (!matchesFamily) return false;
-        if (q === '') return true;
-
-        const nameMatch = (product.name || '').toLowerCase().includes(q);
-        const brandMatch = (product.brand || '').toLowerCase().includes(q);
-        const descMatch = (product.description || '').toLowerCase().includes(q);
-        const familyMatch = (product.family || '').toLowerCase().includes(q);
-
-        const notes = [
-          ...(product.notesTop || []),
-          ...(product.notesHeart || []),
-          ...(product.notesBase || []),
-          ...(product.accords || [])
-        ];
-        const notesMatch = notes.some((note) => (note || '').toLowerCase().includes(q));
-
-        return nameMatch || brandMatch || descMatch || familyMatch || notesMatch;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'price-asc') {
-          const priceA = a.priceCOP && a.priceCOP > 0 ? a.priceCOP : null;
-          const priceB = b.priceCOP && b.priceCOP > 0 ? b.priceCOP : null;
-          if (priceA !== null && priceB !== null) return priceA - priceB;
-          if (priceA !== null && priceB === null) return -1; // Productos con precio primero
-          if (priceA === null && priceB !== null) return 1;  // Sin precio al final
-          return (a.name || '').localeCompare(b.name || '');
-        }
-        if (sortBy === 'price-desc') {
-          const priceA = a.priceCOP && a.priceCOP > 0 ? a.priceCOP : null;
-          const priceB = b.priceCOP && b.priceCOP > 0 ? b.priceCOP : null;
-          if (priceA !== null && priceB !== null) return priceB - priceA;
-          if (priceA !== null && priceB === null) return -1;
-          if (priceA === null && priceB !== null) return 1;
-          return (a.name || '').localeCompare(b.name || '');
-        }
-        if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
-        return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
-      });
+    const matching = products.filter((product) => {
+      const matchesFamily = selectedFamily === 'all' || product.family === selectedFamily;
+      return matchesFamily && matchesProductSearch(product, searchQuery);
+    });
+    return sortCatalogProducts(matching, sortBy);
   }, [products, selectedFamily, searchQuery, sortBy]);
+
+  const {
+    desktopPassthrough,
+    profile,
+    isAnimationAllowed,
+    canUseDepthEffects,
+    canUseTransparencies
+  } = useAdaptiveExperience();
+
+  const allowBlur = desktopPassthrough || canUseTransparencies();
+  const allowDepth = desktopPassthrough || canUseDepthEffects();
+  const allowCinematic = desktopPassthrough || (profile === 'ADVANCED' && isAnimationAllowed('cinematic'));
+  const allowModerate = desktopPassthrough || isAnimationAllowed('moderate');
+  const isBasicMobile = !desktopPassthrough && profile === 'BASIC';
+  const isBalancedMobile =
+    !desktopPassthrough && !isBasicMobile && (!allowBlur || !allowDepth || !allowCinematic);
+
+  const visual = useMemo(() => {
+    if (desktopPassthrough || (!isBasicMobile && !isBalancedMobile)) {
+      return FULL_COLLECTION_VISUAL;
+    }
+
+    if (isBasicMobile) {
+      return {
+        toolbarClassName: 'collection-toolbar adara-toolbar-basic',
+        cardClassName: 'liquid-glass-card collection-card adara-collection-card-basic',
+        pillTransition: 'none',
+        selectBackgroundColor: '#171714',
+        selectTransition: 'none',
+        cardOverlayGradient: 'linear-gradient(to top, rgba(11, 11, 10, 0.88) 0%, transparent 40%)',
+        familyTagBg: '#0b0b0a',
+        stockBadgeBg: '#171714',
+        intensityBadgeBg: '#0b0b0a',
+        titleTransition: 'none',
+        eyeBackgroundColor: '#171714',
+        eyeTransition: 'none',
+        ctaTransition: 'none',
+        enableHoverHandlers: false
+      };
+    }
+
+    return {
+      toolbarClassName: allowBlur ? 'liquid-glass collection-toolbar' : 'collection-toolbar adara-toolbar-balanced',
+      cardClassName: allowDepth && allowCinematic
+        ? 'liquid-glass-card collection-card'
+        : 'liquid-glass-card collection-card adara-collection-card-balanced',
+      pillTransition: allowModerate ? 'background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease' : 'none',
+      selectBackgroundColor: 'rgba(23, 23, 20, 0.96)',
+      selectTransition: allowModerate ? 'border-color 0.18s ease' : 'none',
+      cardOverlayGradient: 'linear-gradient(to top, rgba(11, 11, 10, 0.86) 0%, transparent 44%)',
+      familyTagBg: 'rgba(11, 11, 10, 0.92)',
+      stockBadgeBg: 'rgba(23, 23, 20, 0.94)',
+      intensityBadgeBg: 'rgba(11, 11, 10, 0.88)',
+      titleTransition: allowModerate ? 'color 0.18s ease' : 'none',
+      eyeBackgroundColor: 'rgba(23, 23, 20, 0.92)',
+      eyeTransition: allowModerate ? 'border-color 0.18s ease, color 0.18s ease' : 'none',
+      ctaTransition: allowModerate ? 'background-color 0.18s ease' : 'none',
+      enableHoverHandlers: allowModerate
+    };
+  }, [desktopPassthrough, isBasicMobile, isBalancedMobile, allowBlur, allowDepth, allowCinematic, allowModerate]);
 
   return (
     <section
@@ -131,13 +177,13 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
             </h2>
           </div>
           <p style={{ fontSize: '13px', color: 'var(--color-text-secondary)', maxWidth: '340px' }}>
-            Seis declaraciones olfativas formuladas como extractos puros. Densas, magnéticas e irrepetibles.
+            {products.length} declaraciones olfativas formuladas como extractos puros. Densas, magnéticas e irrepetibles.
           </p>
         </div>
 
         {/* Toolbar: Filters & Sorting */}
         <div
-          className="liquid-glass collection-toolbar"
+          className={visual.toolbarClassName}
           style={{
             padding: '16px 24px',
             borderRadius: '6px',
@@ -169,7 +215,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                     letterSpacing: '0.08em',
                     fontWeight: 600,
                     textTransform: 'uppercase',
-                    transition: 'all 0.25s ease'
+                    transition: visual.pillTransition
                   }}
                 >
                   {fam.label}
@@ -188,13 +234,14 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
               style={{
-                backgroundColor: 'rgba(23, 23, 20, 0.9)',
+                backgroundColor: visual.selectBackgroundColor,
                 border: '1px solid var(--color-border)',
                 color: 'var(--color-ivory)',
                 padding: '6px 14px',
                 borderRadius: '4px',
                 fontSize: '12px',
-                outline: 'none'
+                outline: 'none',
+                transition: visual.selectTransition
               }}
             >
               <option value="featured">Destacados ADARA</option>
@@ -232,43 +279,22 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
             }}
           >
             {filteredProducts.map((product) => {
-              const hasVariants = Boolean(product.variants && product.variants.length > 0);
-              const purchasableVariants = hasVariants ? product.variants!.filter(isPurchasableVariant) : [];
-              const pricedVariants = hasVariants ? product.variants!.filter(isPricedVariant) : [];
+              const {
+                hasVariants,
+                isPriced,
+                isAvailable,
+                canPurchase,
+                priceDisplay
+              } = getProductCommercialSummary(product);
 
-              const isPriced = hasVariants
-                ? pricedVariants.length > 0
-                : isPricedProduct(product);
-
-              const isAvailable = hasVariants
-                ? product.variants!.some((v) => typeof v.stock === 'number' && v.stock > 0 && v.status === 'active')
-                : (typeof product.stock === 'number' ? product.stock > 0 && product.status === 'active' : false);
-
-              const canPurchase = hasVariants
-                ? purchasableVariants.length > 0
-                : isPurchasableProduct(product);
-
-              const minVariantPrice = pricedVariants.length > 0
-                ? Math.min(...pricedVariants.map((v) => v.priceCOP!))
-                : null;
-              const maxVariantPrice = pricedVariants.length > 0
-                ? Math.max(...pricedVariants.map((v) => v.priceCOP!))
-                : null;
-
-              const priceDisplay = hasVariants
-                ? (minVariantPrice !== null
-                    ? (minVariantPrice === maxVariantPrice ? formatCOP(minVariantPrice) : `Desde ${formatCOP(minVariantPrice)}`)
-                    : 'Bajo consulta')
-                : formatProductPrice(product.priceCOP);
-
-              const notesTopList = product.notesTop || [];
-              const notesBaseList = product.notesBase || [];
-              const accordsList = product.accords || [];
+              const notesTopList = Array.isArray(product.notesTop) ? product.notesTop : [];
+              const notesBaseList = Array.isArray(product.notesBase) ? product.notesBase : [];
+              const accordsList = Array.isArray(product.accords) ? product.accords : [];
 
               return (
                 <article
                   key={product.id}
-                  className="liquid-glass-card"
+                  className={visual.cardClassName}
                   style={{
                     borderRadius: '6px',
                     overflow: 'hidden',
@@ -289,78 +315,27 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                     onClick={() => onSelectProduct(product)}
                     data-cursor="DETALLE"
                   >
-                    {(() => {
-                      const displayImg = getProductImageUrl(product);
-                      return (
-                        <img
-                          src={displayImg}
-                          alt={product.name}
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                            const fallback = (e.currentTarget.parentElement as HTMLElement)?.querySelector('.luxury-fallback');
-                            if (fallback) (fallback as HTMLElement).style.display = 'flex';
-                          }}
-                          style={{
-                            position: 'absolute',
-                            top: 0,
-                            left: 0,
-                            width: '100%',
-                            height: '100%',
-                            objectFit: 'cover',
-                            transition: 'transform 0.8s var(--ease-cinematic)'
-                          }}
-                          onMouseEnter={(e) => (e.currentTarget.style.transform = 'scale(1.06)')}
-                          onMouseLeave={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-                        />
-                      );
-                    })()}
-
-                    {/* Luxury Monogram Fallback (Activo únicamente si la imagen falla al cargar) */}
-                    <div
-                      className="luxury-fallback"
-                      style={{
-                        display: 'none',
+                    <ProductImage
+                      product={product}
+                      loading="eager"
+                      imgClassName="collection-card-image"
+                      fallbackSize="card"
+                      imgStyle={{
                         position: 'absolute',
-                        inset: 0,
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: '#131311',
-                        backgroundImage: 'radial-gradient(circle at 50% 40%, rgba(198, 161, 91, 0.12) 0%, transparent 70%)',
-                        padding: '24px',
-                        textAlign: 'center'
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover'
                       }}
-                    >
-                      <div
-                        style={{
-                          width: '54px',
-                          height: '54px',
-                          borderRadius: '50%',
-                          border: '1px solid rgba(198, 161, 91, 0.35)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          marginBottom: '12px',
-                          backgroundColor: 'rgba(11, 11, 10, 0.6)'
-                        }}
-                      >
-                        <Sparkles size={20} color="var(--color-gold)" />
-                      </div>
-                      <span style={{ fontSize: '9px', textTransform: 'uppercase', letterSpacing: '0.2em', color: 'var(--color-gold)', marginBottom: '4px' }}>
-                        {product.brand || 'ADARA PARFUM'}
-                      </span>
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--color-ivory)', maxWidth: '90%' }}>
-                        {product.name}
-                      </span>
-                    </div>
+                    />
 
                     {/* Gradient bottom overlay */}
                     <div
                       style={{
                         position: 'absolute',
                         inset: 0,
-                        background: 'linear-gradient(to top, rgba(11, 11, 10, 0.85) 0%, transparent 45%)',
+                        background: visual.cardOverlayGradient,
                         pointerEvents: 'none'
                       }}
                     />
@@ -373,8 +348,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                           top: '16px',
                           left: '16px',
                           padding: '4px 10px',
-                          backgroundColor: 'rgba(11, 11, 10, 0.75)',
-                          backdropFilter: 'blur(8px)',
+                          backgroundColor: visual.familyTagBg,
                           borderRadius: '4px',
                           border: '1px solid rgba(198, 161, 91, 0.25)',
                           fontSize: '9px',
@@ -396,7 +370,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                           top: '16px',
                           right: '16px',
                           padding: '4px 8px',
-                          backgroundColor: 'rgba(23, 23, 20, 0.9)',
+                          backgroundColor: visual.stockBadgeBg,
                           border: '1px solid rgba(255, 255, 255, 0.15)',
                           borderRadius: '4px',
                           fontSize: '9px',
@@ -420,7 +394,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                           display: 'flex',
                           gap: '3px',
                           padding: '4px 8px',
-                          backgroundColor: 'rgba(11, 11, 10, 0.75)',
+                          backgroundColor: visual.intensityBadgeBg,
                           borderRadius: '4px'
                         }}
                         title={`Intensidad: ${product.intensity}/5`}
@@ -471,10 +445,18 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                           lineHeight: 1.1,
                           cursor: 'pointer',
                           color: 'var(--color-ivory)',
-                          transition: 'color 0.2s ease'
+                          transition: visual.titleTransition
                         }}
-                        onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
-                        onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-ivory)')}
+                        onMouseEnter={(e) => {
+                          if (visual.enableHoverHandlers) {
+                            e.currentTarget.style.color = 'var(--color-gold)';
+                          }
+                        }}
+                        onMouseLeave={(e) => {
+                          if (visual.enableHoverHandlers) {
+                            e.currentTarget.style.color = 'var(--color-ivory)';
+                          }
+                        }}
                       >
                         {product.name}
                       </h3>
@@ -580,17 +562,19 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                           style={{
                             padding: '10px',
                             borderRadius: '4px',
-                            backgroundColor: 'rgba(23, 23, 20, 0.8)',
+                            backgroundColor: visual.eyeBackgroundColor,
                             border: '1px solid var(--color-border)',
                             color: 'var(--color-ivory)',
-                            transition: 'all 0.2s ease'
+                            transition: visual.eyeTransition
                           }}
                           aria-label={`Ver detalles de ${product.name}`}
                           onMouseEnter={(e) => {
+                            if (!visual.enableHoverHandlers) return;
                             e.currentTarget.style.borderColor = 'var(--color-gold)';
                             e.currentTarget.style.color = 'var(--color-gold)';
                           }}
                           onMouseLeave={(e) => {
+                            if (!visual.enableHoverHandlers) return;
                             e.currentTarget.style.borderColor = 'var(--color-border)';
                             e.currentTarget.style.color = 'var(--color-ivory)';
                           }}
@@ -633,13 +617,17 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                             letterSpacing: '0.1em',
                             textTransform: 'uppercase',
                             cursor: canPurchase ? 'pointer' : 'not-allowed',
-                            transition: 'all 0.25s ease'
+                            transition: visual.ctaTransition
                           }}
                           onMouseEnter={(e) => {
-                            if (canPurchase) e.currentTarget.style.backgroundColor = 'var(--color-gold-light)';
+                            if (visual.enableHoverHandlers && canPurchase) {
+                              e.currentTarget.style.backgroundColor = 'var(--color-gold-light)';
+                            }
                           }}
                           onMouseLeave={(e) => {
-                            if (canPurchase) e.currentTarget.style.backgroundColor = 'var(--color-gold)';
+                            if (visual.enableHoverHandlers && canPurchase) {
+                              e.currentTarget.style.backgroundColor = 'var(--color-gold)';
+                            }
                           }}
                         >
                           {canPurchase && <Plus size={14} />}

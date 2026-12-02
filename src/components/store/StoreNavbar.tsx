@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Search, Menu, X } from 'lucide-react';
+import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
  * Propiedades recibidas por la barra de navegación superior de la tienda.
@@ -21,8 +22,9 @@ interface StoreNavbarProps {
  * @remarks
  * Implementa una barra flotante fija con efecto de vidrio líquido (liquid glass)
  * que se activa dinámicamente mediante scroll listener (offset > 40px).
- * Provee accesos a secciones editoriales ('#coleccion', '#universo', '#experiencia'),
- * buscador colapsable en línea, contador badge de la bolsa de compras y menú desplegable para móviles.
+ * En escritorio (`desktopPassthrough === true`) conserva intacto el comportamiento original.
+ * En móviles y tabletas adapta desenfoque (`backdrop-filter`), sombras y animaciones
+ * de transición del encabezado y del menú desplegable según el perfil adaptativo vigente.
  *
  * @param props - Propiedades del componente {@link StoreNavbarProps}.
  * @returns Elemento JSX que contiene la cabecera interactiva de la tienda.
@@ -36,33 +38,109 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
   const [isScrolled, setIsScrolled] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const safeCartCount = typeof cartCount === 'number' && Number.isFinite(cartCount) && cartCount >= 0 ? Math.floor(cartCount) : 0;
 
   useEffect(() => {
+    if (!isSearchOpen && !mobileMenuOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsSearchOpen(false);
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isSearchOpen, mobileMenuOpen]);
+
+  const {
+    desktopPassthrough,
+    profile,
+    isAnimationAllowed,
+    canUseDepthEffects,
+    canUseTransparencies
+  } = useAdaptiveExperience();
+
+  const allowBlur = desktopPassthrough || canUseTransparencies();
+  const allowDepth = desktopPassthrough || canUseDepthEffects();
+  const allowCinematic = desktopPassthrough || (profile === 'ADVANCED' && isAnimationAllowed('cinematic'));
+  const allowModerate = desktopPassthrough || isAnimationAllowed('moderate');
+  const isBasicMobile = !desktopPassthrough && profile === 'BASIC';
+
+  useEffect(() => {
+    let lastScrolled = window.scrollY > 40;
+    setIsScrolled(lastScrolled);
+
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 40);
+      const nextScrolled = window.scrollY > 40;
+      if (nextScrolled !== lastScrolled) {
+        lastScrolled = nextScrolled;
+        setIsScrolled(nextScrolled);
+      }
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const headerClassName =
+    isScrolled && (desktopPassthrough || allowBlur) ? 'liquid-glass-nav' : undefined;
+
+  const headerTransition = desktopPassthrough || allowCinematic
+    ? 'padding 0.35s var(--ease-cinematic), background-color 0.35s ease, border-color 0.35s ease'
+    : allowModerate
+    ? 'padding 0.2s ease, background-color 0.2s ease, border-color 0.2s ease'
+    : 'none';
+
+  const headerBackground = isScrolled
+    ? desktopPassthrough || allowBlur
+      ? 'rgba(11, 11, 10, 0.88)'
+      : isBasicMobile
+      ? '#0b0b0a'
+      : 'rgba(11, 11, 10, 0.95)'
+    : 'linear-gradient(to bottom, rgba(11, 11, 10, 0.9) 0%, rgba(11, 11, 10, 0) 100%)';
+
+  const headerBackdropFilter = isScrolled && (desktopPassthrough || allowBlur) ? 'blur(12px)' : 'none';
+
+  const headerBoxShadow = isScrolled && !desktopPassthrough && !allowBlur
+    ? isBasicMobile
+      ? 'none'
+      : '0 6px 20px rgba(0, 0, 0, 0.45)'
+    : undefined;
+
+  const dropdownClassName = desktopPassthrough || (allowBlur && allowCinematic)
+    ? 'liquid-glass animate-rise mobile-nav-dropdown'
+    : isBasicMobile
+    ? 'mobile-nav-dropdown adara-nav-dropdown-basic'
+    : 'mobile-nav-dropdown adara-nav-dropdown-balanced adara-fade-fast';
+
+  const dropdownBackdropFilter = desktopPassthrough || allowBlur ? 'blur(20px)' : 'none';
+  const dropdownBackground = desktopPassthrough || allowBlur
+    ? 'rgba(11, 11, 10, 0.98)'
+    : isBasicMobile
+    ? '#0b0b0a'
+    : 'rgba(11, 11, 10, 0.96)';
+
+  const dropdownShadow = desktopPassthrough || allowDepth
+    ? '0 20px 40px rgba(0, 0, 0, 0.85)'
+    : isBasicMobile
+    ? 'none'
+    : '0 10px 24px rgba(0, 0, 0, 0.72)';
+
   return (
     <header
-      className={`fixed top-0 left-0 w-full z-50 transition-all duration-500 ${
-        isScrolled ? 'liquid-glass-nav py-4' : 'bg-transparent py-6'
-      }`}
+      className={headerClassName}
       style={{
         position: 'fixed',
         top: 0,
         left: 0,
         width: '100%',
         zIndex: 50,
+        transform: 'translateZ(0)',
         padding: isScrolled ? '16px var(--page-gutter)' : '24px var(--page-gutter)',
-        transition: 'all 0.4s var(--ease-cinematic)',
-        background: isScrolled
-          ? 'rgba(11, 11, 10, 0.85)'
-          : 'linear-gradient(to bottom, rgba(11, 11, 10, 0.9) 0%, rgba(11, 11, 10, 0) 100%)',
-        backdropFilter: isScrolled ? 'blur(16px)' : 'none',
-        WebkitBackdropFilter: isScrolled ? 'blur(16px)' : 'none',
+        transition: headerTransition,
+        background: headerBackground,
+        backdropFilter: headerBackdropFilter,
+        WebkitBackdropFilter: headerBackdropFilter,
+        boxShadow: headerBoxShadow,
         borderBottom: isScrolled ? '1px solid rgba(198, 161, 91, 0.15)' : '1px solid transparent'
       }}
     >
@@ -80,7 +158,12 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
         <div style={{ display: 'flex', alignItems: 'center', gap: '28px' }}>
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            onClick={() => {
+              setMobileMenuOpen((prev) => {
+                if (!prev) setIsSearchOpen(false);
+                return !prev;
+              });
+            }}
             style={{
               background: 'none',
               border: 'none',
@@ -107,7 +190,7 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
                 textTransform: 'uppercase',
                 color: 'var(--color-text-secondary)',
                 fontWeight: 500,
-                transition: 'color 0.25s ease'
+                transition: desktopPassthrough || allowModerate ? 'color 0.25s ease' : 'none'
               }}
               onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary)')}
@@ -158,6 +241,7 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
 
         {/* Right: Actions (Search, Cart) */}
         <div
+          className="navbar-actions"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -167,12 +251,13 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
         >
           {/* Search Toggle / Input */}
           <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            {isSearchOpen ? (
+            {isSearchOpen && (
               <div
+                className="navbar-search-desktop"
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  background: 'rgba(23, 23, 20, 0.9)',
+                  background: isBasicMobile ? '#121210' : 'rgba(23, 23, 20, 0.9)',
                   border: '1px solid var(--color-border-gold)',
                   borderRadius: '20px',
                   padding: '4px 12px',
@@ -186,6 +271,7 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   autoFocus
+                  aria-label="Buscar fragancias"
                   style={{
                     background: 'transparent',
                     border: 'none',
@@ -207,31 +293,39 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
                     color: 'var(--color-text-secondary)',
                     padding: '2px'
                   }}
+                  aria-label="Cerrar buscador"
                 >
                   <X size={14} />
                 </button>
               </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsSearchOpen(true)}
-                data-cursor="BUSCAR"
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--color-text-secondary)',
-                  padding: '8px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  transition: 'color 0.2s ease'
-                }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
-                onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary)')}
-                aria-label="Abrir buscador"
-              >
-                <Search size={17} />
-              </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setIsSearchOpen((prev) => !prev);
+              }}
+              data-cursor="BUSCAR"
+              className={isSearchOpen ? 'navbar-search-toggle-mobile' : undefined}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: isSearchOpen ? 'var(--color-gold)' : 'var(--color-text-secondary)',
+                padding: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                transition: desktopPassthrough || allowModerate ? 'color 0.2s ease' : 'none'
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
+              onMouseLeave={(e) => {
+                if (!isSearchOpen) e.currentTarget.style.color = 'var(--color-text-secondary)';
+              }}
+              aria-label={isSearchOpen ? 'Cerrar buscador' : 'Abrir buscador'}
+              aria-expanded={isSearchOpen}
+            >
+              {isSearchOpen ? <X size={17} /> : <Search size={17} />}
+            </button>
           </div>
 
           {/* Cart Trigger */}
@@ -248,13 +342,18 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
               gap: '8px',
               padding: '6px 12px',
               borderRadius: '20px',
-              transition: 'all 0.25s ease'
+              transition: desktopPassthrough
+                ? 'all 0.25s ease'
+                : allowModerate
+                ? 'background-color 0.2s ease, opacity 0.2s ease'
+                : 'none'
             }}
             className="cart-btn"
-            aria-label={`Abrir bolsa con ${cartCount} productos`}
+            aria-label={`Abrir bolsa con ${safeCartCount} productos`}
           >
             <ShoppingBag size={18} color="var(--color-gold)" />
             <span
+              className="cart-btn-label"
               style={{
                 fontSize: '11px',
                 letterSpacing: '0.12em',
@@ -280,16 +379,83 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
                 border: '1px solid rgba(198, 161, 91, 0.35)'
               }}
             >
-              {cartCount < 10 ? `0${cartCount}` : cartCount}
+              {safeCartCount < 10 ? `0${safeCartCount}` : safeCartCount}
             </span>
           </button>
         </div>
       </div>
 
+      {/* Mobile Search Dropdown Bar (prevents horizontal overflow on narrow screens <= 768px) */}
+      {isSearchOpen && (
+        <div
+          className="navbar-search-mobile-bar"
+          style={{
+            display: 'none',
+            position: 'absolute',
+            top: '100%',
+            left: 0,
+            width: '100%',
+            padding: '12px var(--page-gutter)',
+            backgroundColor: dropdownBackground,
+            backdropFilter: dropdownBackdropFilter,
+            WebkitBackdropFilter: dropdownBackdropFilter,
+            borderBottom: '1px solid var(--color-border-gold)',
+            boxShadow: dropdownShadow,
+            zIndex: 100
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              background: isBasicMobile ? '#121210' : 'rgba(23, 23, 20, 0.95)',
+              border: '1px solid var(--color-border-gold)',
+              borderRadius: '20px',
+              padding: '8px 14px',
+              gap: '8px'
+            }}
+          >
+            <Search size={15} color="var(--color-gold)" />
+            <input
+              type="text"
+              placeholder="Buscar notas, maderas, familias..."
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              autoFocus
+              aria-label="Buscar fragancias"
+              style={{
+                flex: 1,
+                minWidth: 0,
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--color-ivory)',
+                fontSize: '13px',
+                outline: 'none'
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--color-text-secondary)',
+                  padding: '2px'
+                }}
+                aria-label="Limpiar búsqueda"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mobile Menu Dropdown */}
       {mobileMenuOpen && (
         <div
-          className="liquid-glass animate-rise mobile-nav-dropdown"
+          className={dropdownClassName}
           style={{
             position: 'absolute',
             top: '100%',
@@ -297,10 +463,10 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
             width: '100%',
             padding: '24px var(--page-gutter)',
             borderBottom: '1px solid var(--color-border)',
-            backgroundColor: 'rgba(11, 11, 10, 0.98)',
-            backdropFilter: 'blur(20px)',
-            WebkitBackdropFilter: 'blur(20px)',
-            boxShadow: '0 20px 40px rgba(0, 0, 0, 0.85)',
+            backgroundColor: dropdownBackground,
+            backdropFilter: dropdownBackdropFilter,
+            WebkitBackdropFilter: dropdownBackdropFilter,
+            boxShadow: dropdownShadow,
             zIndex: 100
           }}
         >

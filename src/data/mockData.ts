@@ -213,30 +213,7 @@ export const INITIAL_ORDERS: Order[] = [
 ];
 
 // ============================================================================
-// SECCIÓN 3: DATOS ESTÁTICOS DE RENDIMIENTO Y GRÁFICOS
-// ============================================================================
-
-/** Datos agregados de muestra para inicialización o demostración rápida en dashboard. */
-export const SALES_PERIOD_DATA = {
-  today: { totalCOP: 1490000, ordersCount: 2, unitsSold: 3, comparison: '+24%' },
-  week: { totalCOP: 8940000, ordersCount: 16, unitsSold: 21, comparison: '+18.5%' },
-  month: { totalCOP: 34500000, ordersCount: 68, unitsSold: 84, comparison: '+31.2%' },
-  quarter: { totalCOP: 98200000, ordersCount: 194, unitsSold: 240, comparison: '+15.8%' },
-  year: { totalCOP: 310400000, ordersCount: 612, unitsSold: 780, comparison: '+42.0%' }
-};
-
-/** Tendencia mensual de ventas de muestra para visualización gráfica. */
-export const MONTHLY_SALES_CHART = [
-  { month: 'Mayo', current: 18200000, previous: 14100000 },
-  { month: 'Junio', current: 22400000, previous: 17800000 },
-  { month: 'Julio', current: 26100000, previous: 20500000 },
-  { month: 'Agosto', current: 29800000, previous: 24300000 },
-  { month: 'Septiembre', current: 31900000, previous: 26700000 },
-  { month: 'Octubre (Actual)', current: 34500000, previous: 28900000 }
-];
-
-// ============================================================================
-// SECCIÓN 4: FORMATEADORES MONETARIOS OFICIALES (COLOMBIA - COP)
+// SECCIÓN 3: FORMATEADORES MONETARIOS OFICIALES (COLOMBIA - COP)
 // ============================================================================
 
 /**
@@ -250,7 +227,7 @@ export const MONTHLY_SALES_CHART = [
  * @returns Cadena formateada en moneda COP.
  */
 export const formatCOP = (amount: number | null | undefined): string => {
-  if (amount === null || amount === undefined || isNaN(amount)) {
+  if (amount === null || amount === undefined || typeof amount !== 'number' || !Number.isFinite(amount)) {
     return '$ 0';
   }
   return new Intl.NumberFormat('es-CO', {
@@ -271,7 +248,7 @@ export const formatCOP = (amount: number | null | undefined): string => {
  * @returns Cadena con el precio formateado o `'Bajo consulta'`.
  */
 export const formatProductPrice = (price: number | null | undefined): string => {
-  if (price === null || price === undefined || isNaN(price) || price <= 0) {
+  if (price === null || price === undefined || typeof price !== 'number' || !Number.isFinite(price) || price <= 0) {
     return 'Bajo consulta';
   }
   return formatCOP(price);
@@ -281,19 +258,37 @@ export const formatProductPrice = (price: number | null | undefined): string => 
 // SECCIÓN 5: GESTIÓN Y RESOLUCIÓN RESILIENTE DE IMÁGENES
 // ============================================================================
 
+const SAFE_RASTER_DATA_IMAGE_RE = /^data:image\/(?:png|jpe?g|webp|gif|avif|bmp|ico);base64,[a-z0-9+/=]+$/i;
+const HAS_URI_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F]/;
+
 /**
  * Resuelve una ruta de imagen para que sea compatible con el entorno de despliegue actual
  * (por ejemplo subrutas de GitHub Pages como /adara_parfum/ o rutas relativas ./).
+ * Bloquea esquemas peligrosos (`javascript:`, `data:text/html`, `data:image/svg+xml`, `//...`).
  *
  * @param url - Ruta de imagen relativa, absoluta o URL remota.
- * @returns URL completamente adaptada al BASE_URL configurado en Vite.
+ * @returns URL completamente adaptada al BASE_URL configurado en Vite, o `''` si no es segura.
  */
 export const resolveImageUrl = (url?: string | null): string => {
   if (!url || typeof url !== 'string') return '';
   const trimmed = url.trim();
-  if (trimmed === '') return '';
-  if (/^(https?:|data:|blob:)/i.test(trimmed)) {
+  if (trimmed === '' || CONTROL_CHARS_RE.test(trimmed)) return '';
+
+  // Bloquear URLs protocol-relative (ej. //evil.com/img.jpg) que redirigen a orígenes externos
+  if (trimmed.startsWith('//')) return '';
+
+  if (/^https?:\/\//i.test(trimmed) || /^blob:/i.test(trimmed)) {
     return trimmed;
+  }
+
+  if (/^data:/i.test(trimmed)) {
+    return SAFE_RASTER_DATA_IMAGE_RE.test(trimmed) ? trimmed : '';
+  }
+
+  // Rechazar cualquier otro esquema explícito no permitido (javascript:, vbscript:, file:, etc.)
+  if (HAS_URI_SCHEME_RE.test(trimmed)) {
+    return '';
   }
 
   const viteBase =
@@ -329,6 +324,15 @@ export const OFFICIAL_PRODUCT_IMAGES: Record<string, string> = {
   'adara-santal-blanc': '/images/santal_blanc.jpg',
   'adara-vetiver-nocturne': '/images/hero_adara.jpg'
 };
+
+export const OFFICIAL_IMAGE_PRESETS: ReadonlyArray<{ label: string; path: string }> = [
+  { label: 'Oud Royal', path: OFFICIAL_PRODUCT_IMAGES['adara-oud-royal'] },
+  { label: 'Rose Noire', path: OFFICIAL_PRODUCT_IMAGES['adara-rose-noire'] },
+  { label: 'Ambre Impérial', path: OFFICIAL_PRODUCT_IMAGES['adara-ambre-imperial'] },
+  { label: 'Cuir Sauvage', path: OFFICIAL_PRODUCT_IMAGES['adara-cuir-sauvage'] },
+  { label: 'Santal Blanc', path: OFFICIAL_PRODUCT_IMAGES['adara-santal-blanc'] },
+  { label: 'Hero Monolito', path: OFFICIAL_PRODUCT_IMAGES['adara-vetiver-nocturne'] }
+];
 
 /**
  * Resuelve y garantiza una ruta de imagen válida para cualquier producto o variante.

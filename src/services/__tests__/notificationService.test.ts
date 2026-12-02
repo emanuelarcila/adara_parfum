@@ -160,10 +160,12 @@ const testOrders: Order[] = [
   }
 ];
 
+const testReferenceDate = new Date('2026-10-22T12:00:00-05:00');
+
 // ----------------------------------------------------------------------------
 console.log('\n[Caso 1: Detección precisa de alertas de pedidos]');
 // ----------------------------------------------------------------------------
-const notifs1 = generateNotifications(testProducts, testOrders);
+const notifs1 = generateNotifications(testProducts, testOrders, new Set(), testReferenceDate);
 const pendingOrderNotif = notifs1.find((n) => n.id === 'notif-order-pending-ord-101');
 const cancelledOrderNotif = notifs1.find((n) => n.id === 'notif-order-cancelled-ord-103');
 const shippedOrderNotif = notifs1.find((n) => n.id === 'notif-order-shipped-ord-102');
@@ -227,7 +229,7 @@ assertEquals(notifs1.length, 6, 'Deben haber exactamente 6 alertas generadas');
 assertEquals(calculateUnreadCount(notifs1), 6, 'Inicialmente todas las alertas deben estar no leídas');
 
 // Re-render sin cambios de estado:
-const notifs1SecondRender = generateNotifications(testProducts, testOrders);
+const notifs1SecondRender = generateNotifications(testProducts, testOrders, new Set(), testReferenceDate);
 assertEquals(notifs1SecondRender.length, 6, 'Un segundo render no debe duplicar alertas');
 assertEquals(calculateUnreadCount(notifs1SecondRender), 6, 'Contador permanece intacto tras re-render');
 
@@ -237,7 +239,7 @@ console.log('\n[Caso 5: Marcar alerta individual como leída y persistencia]');
 let readIds = new Set<string>();
 readIds = markNotificationAsRead('notif-order-pending-ord-101', readIds);
 
-const notifsAfterRead1 = generateNotifications(testProducts, testOrders, readIds);
+const notifsAfterRead1 = generateNotifications(testProducts, testOrders, readIds, testReferenceDate);
 const readPending = notifsAfterRead1.find((n) => n.id === 'notif-order-pending-ord-101');
 const unreadCancelled = notifsAfterRead1.find((n) => n.id === 'notif-order-cancelled-ord-103');
 
@@ -253,7 +255,7 @@ assert(storedIds.has('notif-order-pending-ord-101'), 'El ID leído debe persisti
 console.log('\n[Caso 6: Marcar todas como leídas]');
 // ----------------------------------------------------------------------------
 readIds = markAllNotificationsAsRead(notifsAfterRead1, readIds);
-const notifsAfterReadAll = generateNotifications(testProducts, testOrders, readIds);
+const notifsAfterReadAll = generateNotifications(testProducts, testOrders, readIds, testReferenceDate);
 
 assertEquals(calculateUnreadCount(notifsAfterReadAll), 0, 'Al marcar todas, contador no leídas debe ser 0');
 assert(
@@ -281,7 +283,7 @@ const resolvedProducts = testProducts.map((p) => {
   return p;
 });
 
-const notifsAfterStockResolved = generateNotifications(resolvedProducts, testOrders, readIds);
+const notifsAfterStockResolved = generateNotifications(resolvedProducts, testOrders, readIds, testReferenceDate);
 const santalAlertAfterResolved = notifsAfterStockResolved.find((n) => n.id === 'notif-stock-out-prod-santal');
 assert(
   santalAlertAfterResolved === undefined,
@@ -299,7 +301,7 @@ const resolvedOrders = testOrders.map((ord) => {
   return ord;
 });
 
-const notifsAfterOrderResolved = generateNotifications(resolvedProducts, resolvedOrders, readIds);
+const notifsAfterOrderResolved = generateNotifications(resolvedProducts, resolvedOrders, readIds, testReferenceDate);
 const orderAlertAfterResolved = notifsAfterOrderResolved.find((n) => n.id === 'notif-order-pending-ord-101');
 assert(
   orderAlertAfterResolved === undefined,

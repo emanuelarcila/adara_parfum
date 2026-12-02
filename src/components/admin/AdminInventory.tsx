@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { Product } from '../../types';
-import { formatCOP, getProductImageUrl } from '../../data/mockData';
+import { formatCOP } from '../../data/mockData';
+import {
+  getProductTotalStock,
+  getProductInventoryValueCOP,
+  isProductCriticalStock,
+  isProductFullyOutOfStock
+} from '../../services/productCatalogService';
+import { ProductImage } from '../common/ProductImage';
 import { AlertTriangle, CheckCircle, X } from 'lucide-react';
 
 /**
@@ -18,71 +25,6 @@ interface AdminInventoryProps {
  *
  * @param p - Fragancia a cuantificar.
  * @returns Número total de unidades físicas disponibles.
- */
-function getProductEffectiveStock(p: Product): number {
-  if (Array.isArray(p.variants) && p.variants.length > 0) {
-    return p.variants.reduce((sum, v) => sum + (typeof v.stock === 'number' ? v.stock : 0), 0);
-  }
-  return typeof p.stock === 'number' ? p.stock : 0;
-}
-
-/**
- * Devuelve la valorización en COP de un producto (suma de variante.stock * variante.priceCOP).
- *
- * @param p - Fragancia a valorizar.
- * @returns Valorización monetaria total en pesos colombianos.
- */
-function getProductEffectiveValue(p: Product): number {
-  if (Array.isArray(p.variants) && p.variants.length > 0) {
-    return p.variants.reduce((sum, v) => {
-      const price = typeof v.priceCOP === 'number' && v.priceCOP > 0 ? v.priceCOP : (p.priceCOP || 0);
-      const stock = typeof v.stock === 'number' ? v.stock : 0;
-      return sum + stock * price;
-    }, 0);
-  }
-  return (typeof p.stock === 'number' ? p.stock : 0) * (typeof p.priceCOP === 'number' ? p.priceCOP : 0);
-}
-
-/**
- * Evalúa si el producto o alguna de sus variantes está en estado crítico (stock <= umbral).
- *
- * @param p - Fragancia a evaluar.
- * @returns `true` si el stock está por debajo o igual al umbral mínimo de seguridad.
- */
-function isProductCritical(p: Product): boolean {
-  if (Array.isArray(p.variants) && p.variants.length > 0) {
-    return p.variants.some((v) => {
-      const th = typeof v.threshold === 'number' ? v.threshold : (p.threshold ?? 3);
-      return (typeof v.stock === 'number' ? v.stock : 0) <= th;
-    });
-  }
-  return (typeof p.stock === 'number' ? p.stock : 0) <= (p.threshold ?? 3);
-}
-
-/**
- * Evalúa si el producto o todas sus variantes están agotadas (0 uds).
- *
- * @param p - Fragancia a evaluar.
- * @returns `true` si todas las presentaciones tienen 0 unidades.
- */
-function isProductFullyOutOfStock(p: Product): boolean {
-  if (Array.isArray(p.variants) && p.variants.length > 0) {
-    return p.variants.every((v) => (typeof v.stock === 'number' ? v.stock : 0) === 0);
-  }
-  return (typeof p.stock === 'number' ? p.stock : 0) === 0;
-}
-
-/**
- * Módulo de control de inventario físico, valoración de existencias y ajustes manuales.
- *
- * @remarks
- * Calcula el inventario global consolidado y valorizado a precios de catálogo,
- * supervisa umbrales críticos de seguridad por variante y fragancia base,
- * y permite abrir modales de ajuste rápido (+delta para maceración/ingresos, -delta para mermas/roturas)
- * con selección explícita de presentación cuando el producto maneja variantes.
- *
- * @param props - Propiedades del componente {@link AdminInventoryProps}.
- * @returns Elemento JSX representativo del módulo de almacén.
  */
 export const AdminInventory: React.FC<AdminInventoryProps> = ({
   products,
@@ -115,9 +57,9 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
   };
 
   // KPIs calculados respetando la fuente de verdad (variantes independientes o stock base)
-  const totalStockUnits = products.reduce((acc, p) => acc + getProductEffectiveStock(p), 0);
-  const totalStockValue = products.reduce((acc, p) => acc + getProductEffectiveValue(p), 0);
-  const criticalStockCount = products.filter(isProductCritical).length;
+  const totalStockUnits = products.reduce((acc, p) => acc + getProductTotalStock(p), 0);
+  const totalStockValue = products.reduce((acc, p) => acc + getProductInventoryValueCOP(p), 0);
+  const criticalStockCount = products.filter(isProductCriticalStock).length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '28px' }}>
@@ -172,8 +114,8 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
       </div>
 
       {/* Inventory Table */}
-      <div className="liquid-glass-card" style={{ borderRadius: '6px', overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+      <div className="liquid-glass-card" style={{ borderRadius: '6px', overflowX: 'auto' }}>
+        <table style={{ width: '100%', minWidth: '680px', borderCollapse: 'collapse', fontSize: '13px' }}>
           <thead>
             <tr style={{ backgroundColor: 'rgba(255, 255, 255, 0.02)', borderBottom: '1px solid var(--color-border)', color: 'var(--color-text-tertiary)', textAlign: 'left' }}>
               <th style={{ padding: '14px 20px', textTransform: 'uppercase', letterSpacing: '0.1em', fontSize: '10px' }}>Fragancia</th>
@@ -187,43 +129,22 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
           <tbody>
             {products.map((p) => {
               const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
-              const effectiveStock = getProductEffectiveStock(p);
-              const effectiveValue = getProductEffectiveValue(p);
+              const effectiveStock = getProductTotalStock(p);
+              const effectiveValue = getProductInventoryValueCOP(p);
               const isZero = isProductFullyOutOfStock(p);
-              const isCritical = isProductCritical(p);
+              const isCritical = isProductCriticalStock(p);
 
               return (
                 <tr key={p.id} style={{ borderBottom: '1px solid rgba(56, 48, 36, 0.35)' }}>
                   <td style={{ padding: '14px 20px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      {(() => {
-                        const displayImg = getProductImageUrl(p);
-                        return displayImg ? (
-                          <img
-                            src={displayImg}
-                            alt={p.name}
-                            onError={(e) => {
-                              e.currentTarget.style.display = 'none';
-                            }}
-                            style={{ width: '40px', height: '48px', objectFit: 'cover', borderRadius: '4px', backgroundColor: '#111' }}
-                          />
-                        ) : (
-                          <div
-                            style={{
-                              width: '40px',
-                              height: '48px',
-                              borderRadius: '4px',
-                              backgroundColor: '#161614',
-                              border: '1px solid rgba(198, 161, 91, 0.2)',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center'
-                            }}
-                          >
-                            <span style={{ fontSize: '9px', color: 'var(--color-gold)', fontWeight: 700 }}>ADR</span>
-                          </div>
-                        );
-                      })()}
+                      <div style={{ width: '40px', height: '48px', flexShrink: 0, borderRadius: '4px', overflow: 'hidden', backgroundColor: '#111' }}>
+                        <ProductImage
+                          product={p}
+                          fallbackSize="thumb"
+                          imgStyle={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      </div>
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--color-ivory)' }}>{p.name}</div>
                         <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
@@ -416,8 +337,12 @@ export const AdminInventory: React.FC<AdminInventoryProps> = ({
                 <input
                   type="number"
                   min="1"
+                  step="1"
                   value={adjustAmount}
-                  onChange={(e) => setAdjustAmount(Math.max(1, Number(e.target.value)))}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setAdjustAmount(Number.isFinite(val) && val >= 1 ? Math.floor(val) : 1);
+                  }}
                   style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
                 />
               </div>

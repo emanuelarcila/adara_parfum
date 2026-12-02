@@ -116,6 +116,28 @@ export interface Product {
 // SECCIÓN 3: VALIDACIONES DE PRECIO Y COMPRA DIRECTA
 // ============================================================================
 
+function hasPositivePrice(entity: { priceCOP?: number | null } | null | undefined): boolean {
+  if (!entity) return false;
+  return (
+    typeof entity.priceCOP === 'number' &&
+    Number.isFinite(entity.priceCOP) &&
+    entity.priceCOP > 0
+  );
+}
+
+function isPurchasableEntity(
+  entity: { status?: string; priceCOP?: number | null; stock?: number | null } | null | undefined
+): boolean {
+  if (!entity) return false;
+  return (
+    entity.status === 'active' &&
+    hasPositivePrice(entity) &&
+    typeof entity.stock === 'number' &&
+    Number.isFinite(entity.stock) &&
+    entity.stock > 0
+  );
+}
+
 /**
  * Determina si un producto cuenta con un precio numérico positivo válido en COP.
  *
@@ -123,8 +145,7 @@ export interface Product {
  * @returns `true` si el precio es un número mayor que 0; de lo contrario `false`.
  */
 export function isPricedProduct(p: { priceCOP?: number | null } | null | undefined): boolean {
-  if (!p) return false;
-  return typeof p.priceCOP === 'number' && !isNaN(p.priceCOP) && p.priceCOP > 0;
+  return hasPositivePrice(p);
 }
 
 /**
@@ -139,16 +160,7 @@ export function isPricedProduct(p: { priceCOP?: number | null } | null | undefin
 export function isPurchasableProduct(
   p: { status?: string; priceCOP?: number | null; stock?: number | null } | null | undefined
 ): boolean {
-  if (!p) return false;
-  return (
-    p.status === 'active' &&
-    typeof p.priceCOP === 'number' &&
-    !isNaN(p.priceCOP) &&
-    p.priceCOP > 0 &&
-    typeof p.stock === 'number' &&
-    !isNaN(p.stock) &&
-    p.stock > 0
-  );
+  return isPurchasableEntity(p);
 }
 
 /**
@@ -158,8 +170,7 @@ export function isPurchasableProduct(
  * @returns `true` si el precio es numérico y positivo.
  */
 export function isPricedVariant(v: { priceCOP?: number | null } | null | undefined): boolean {
-  if (!v) return false;
-  return typeof v.priceCOP === 'number' && !isNaN(v.priceCOP) && v.priceCOP > 0;
+  return hasPositivePrice(v);
 }
 
 /**
@@ -171,16 +182,7 @@ export function isPricedVariant(v: { priceCOP?: number | null } | null | undefin
 export function isPurchasableVariant(
   v: { status?: string; priceCOP?: number | null; stock?: number | null } | null | undefined
 ): boolean {
-  if (!v) return false;
-  return (
-    v.status === 'active' &&
-    typeof v.priceCOP === 'number' &&
-    !isNaN(v.priceCOP) &&
-    v.priceCOP > 0 &&
-    typeof v.stock === 'number' &&
-    !isNaN(v.stock) &&
-    v.stock > 0
-  );
+  return isPurchasableEntity(v);
 }
 
 // ============================================================================

@@ -9,6 +9,7 @@ import {
 } from '../../types';
 import { formatCOP } from '../../data/mockData';
 import { createBaseOrder, getColombiaNowString } from '../../services/orderInventoryService';
+import { resolveUnitPriceCOP, resolveAvailableStock } from '../../services/productCatalogService';
 import { Plus, Trash2, CheckCircle2, User, Phone, MapPin } from 'lucide-react';
 
 /**
@@ -54,12 +55,7 @@ function getActiveVariants(product: Product | undefined): ProductVariantItem[] {
  * @returns Valor monetario en COP o 0 si no cuenta con precio válido.
  */
 function getLineUnitPrice(product: Product | undefined, variantId: string | undefined): number {
-  if (!product) return 0;
-  if (variantId && Array.isArray(product.variants)) {
-    const v = product.variants.find((vr) => vr.id === variantId);
-    if (v && typeof v.priceCOP === 'number' && v.priceCOP > 0) return v.priceCOP;
-  }
-  return typeof product.priceCOP === 'number' && product.priceCOP > 0 ? product.priceCOP : 0;
+  return resolveUnitPriceCOP(product, variantId) ?? 0;
 }
 
 /**
@@ -70,12 +66,7 @@ function getLineUnitPrice(product: Product | undefined, variantId: string | unde
  * @returns Existencias enteras disponibles.
  */
 function getLineStock(product: Product | undefined, variantId: string | undefined): number {
-  if (!product) return 0;
-  if (variantId && Array.isArray(product.variants)) {
-    const v = product.variants.find((vr) => vr.id === variantId);
-    if (v && typeof v.stock === 'number') return v.stock;
-  }
-  return typeof product.stock === 'number' ? product.stock : 0;
+  return resolveAvailableStock(product, variantId);
 }
 
 /**
@@ -152,10 +143,10 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
 
   const handleUpdateLineQuantity = (index: number, delta: number) => {
     const line = lines[index];
+    if (!line) return;
     const product = products.find((p) => p.id === line.productId);
     const maxStock = getLineStock(product, line.variantId);
-    // Limitar al stock disponible (máx 99 si no hay stock definido)
-    const effectiveMax = maxStock > 0 ? maxStock : 99;
+    const effectiveMax = maxStock > 0 ? maxStock : 1;
     setLines((prev) =>
       prev.map((l, i) => {
         if (i !== index) return l;
@@ -168,15 +159,17 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
   // ── Cálculos de vista ───────────────────────────────────────────────────
 
   const lineDetails = lines.map((line) => {
-    const product = products.find((p) => p.id === line.productId) || products[0];
-    const variant = line.variantId
-      ? product?.variants?.find((v) => v.id === line.variantId)
+    const matchedProduct = products.find((p) => p.id === line.productId);
+    const product = matchedProduct || products[0];
+    const effectiveVariantId = matchedProduct ? line.variantId : getActiveVariants(product)?.[0]?.id;
+    const variant = effectiveVariantId
+      ? product?.variants?.find((v) => v.id === effectiveVariantId)
       : undefined;
-    const unitPrice = getLineUnitPrice(product, line.variantId);
-    const stock = getLineStock(product, line.variantId);
+    const unitPrice = getLineUnitPrice(product, effectiveVariantId);
+    const stock = getLineStock(product, effectiveVariantId);
     const subtotal = unitPrice * line.quantity;
     const volume = variant?.volume || product?.volume || undefined;
-    return { ...line, product, variant, unitPrice, stock, subtotal, volume };
+    return { ...line, variantId: effectiveVariantId, product, variant, unitPrice, stock, subtotal, volume };
   });
 
   const grandTotal = lineDetails.reduce((acc, d) => acc + d.subtotal, 0);
@@ -186,6 +179,7 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (feedbackSuccess) return;
     setLocalError(null);
 
     if (!customerName.trim()) {
@@ -193,7 +187,8 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
       return;
     }
 
-    // Validación de stock y precio antes de construir la orden
+    // Validación acumulativa de stock y precio antes de construir la orden (evita sobreventa multi-línea)
+    const cumulativeQty = new Map<string, number>();
     for (const d of lineDetails) {
       if (!d.product) {
         setLocalError('Hay líneas con un producto no válido.');
@@ -208,12 +203,16 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
         );
         return;
       }
-      if (d.quantity > d.stock) {
+      const stockKey = d.variantId ? `${d.product.id}::${d.variantId}` : d.product.id;
+      const requestedTotal = (cumulativeQty.get(stockKey) || 0) + d.quantity;
+      cumulativeQty.set(stockKey, requestedTotal);
+
+      if (requestedTotal > d.stock) {
         const label = d.variant
           ? `${d.product.name} (${d.variant.volume})`
           : d.product.name;
         setLocalError(
-          `Stock insuficiente para '${label}'. Disponibles en taller: ${d.stock} uds, solicitadas: ${d.quantity}.`
+          `Stock insuficiente para '${label}'. Disponibles en taller: ${d.stock} uds, solicitadas en total: ${requestedTotal}.`
         );
         return;
       }
@@ -482,6 +481,7 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
                     padding: '14px',
                     borderRadius: '6px',
                     backgroundColor: 'rgba(11, 11, 10, 0.7)',
+                    overflowX: 'auto',
                     border: isOverStock
                       ? '1px solid rgba(248, 113, 113, 0.5)'
                       : '1px solid var(--color-border)'
@@ -545,11 +545,11 @@ export const AdminManualSale: React.FC<AdminManualSaleProps> = ({
                         <button
                           type="button"
                           onClick={() => handleUpdateLineQuantity(idx, 1)}
-                          disabled={line.stock > 0 && line.quantity >= line.stock}
+                          disabled={line.stock <= 0 || line.quantity >= line.stock}
                           style={{
                             background: 'none',
                             border: 'none',
-                            color: line.stock > 0 && line.quantity >= line.stock ? 'var(--color-text-tertiary)' : '#fff',
+                            color: line.stock <= 0 || line.quantity >= line.stock ? 'var(--color-text-tertiary)' : '#fff',
                             padding: '6px 10px'
                           }}
                         >+</button>

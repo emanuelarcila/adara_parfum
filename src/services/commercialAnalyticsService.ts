@@ -437,6 +437,10 @@ export function isConfirmedSale(order: Order): boolean {
   return false;
 }
 
+function safeFiniteAmount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
 /**
  * Calcula las ventas confirmadas y el monto total en COP para un conjunto de órdenes.
  *
@@ -449,10 +453,7 @@ export function calculateConfirmedSales(orders: Order[]): ConfirmedSalesResult {
   }
 
   const confirmed = orders.filter(isConfirmedSale);
-  const totalCOP = confirmed.reduce((acc, o) => {
-    const amount = typeof o.totalCOP === 'number' && !isNaN(o.totalCOP) ? o.totalCOP : 0;
-    return acc + amount;
-  }, 0);
+  const totalCOP = confirmed.reduce((acc, o) => acc + safeFiniteAmount(o.totalCOP), 0);
 
   return {
     count: confirmed.length,
@@ -518,7 +519,7 @@ export function countOrdersByChannel(orders: Order[]): ChannelMetrics {
       initialByChannel[ch].ordersCount++;
       if (isConfirmedSale(order)) {
         initialByChannel[ch].confirmedSalesCount++;
-        initialByChannel[ch].revenueCOP += order.totalCOP || 0;
+        initialByChannel[ch].revenueCOP += safeFiniteAmount(order.totalCOP);
       }
     }
   }
@@ -548,10 +549,9 @@ export function calculateUnitsSoldAndDispatched(orders: Order[]): UnitsResult {
   for (const order of orders) {
     if (!isConfirmedSale(order)) continue;
 
-    const orderUnits = (order.items || []).reduce((acc, item) => {
-      const q = typeof item.quantity === 'number' && item.quantity > 0 ? item.quantity : 0;
-      return acc + q;
-    }, 0);
+    const orderUnits = Array.isArray(order.items)
+      ? order.items.reduce((acc, item) => acc + (item ? safeFiniteAmount(item.quantity) : 0), 0)
+      : 0;
 
     unitsSold += orderUnits;
 
@@ -623,16 +623,18 @@ export function groupSalesByMonth(
     // Si coincide con un mes del año actual
     const currentPoint = currentMap.get(currentKey);
     if (currentPoint) {
-      currentPoint.current += order.totalCOP || 0;
+      currentPoint.current += safeFiniteAmount(order.totalCOP);
       currentPoint.ordersCount += 1;
-      const units = (order.items || []).reduce((acc, it) => acc + (it.quantity || 0), 0);
+      const units = Array.isArray(order.items)
+        ? order.items.reduce((acc, it) => acc + (it ? safeFiniteAmount(it.quantity) : 0), 0)
+        : 0;
       currentPoint.unitsSold += units;
     }
 
     // Si coincide con el año anterior de un mes mostrado
     const previousPoint = currentMap.get(prevKey);
     if (previousPoint) {
-      previousPoint.previous += order.totalCOP || 0;
+      previousPoint.previous += safeFiniteAmount(order.totalCOP);
     }
   }
 
@@ -662,11 +664,14 @@ export function getTopSellingFragrances(orders: Order[], limit = 4): TopFragranc
   let totalSalesRevenue = 0;
 
   for (const order of confirmed) {
-    for (const item of order.items || []) {
-      const pid = item.productId || 'desconocido';
-      const cleanName = item.productName ? item.productName.replace(/\s*\([^)]*\)$/, '') : pid;
-      const qty = item.quantity && item.quantity > 0 ? item.quantity : 0;
-      const unitPrice = item.unitPriceCOP && item.unitPriceCOP > 0 ? item.unitPriceCOP : 0;
+    for (const item of Array.isArray(order.items) ? order.items : []) {
+      if (!item || typeof item !== 'object') continue;
+      const pid = typeof item.productId === 'string' && item.productId ? item.productId : 'desconocido';
+      const cleanName = typeof item.productName === 'string' && item.productName
+        ? item.productName.replace(/\s*\([^)]*\)$/, '')
+        : pid;
+      const qty = safeFiniteAmount(item.quantity);
+      const unitPrice = safeFiniteAmount(item.unitPriceCOP);
       const lineRevenue = qty * unitPrice;
 
       totalSalesRevenue += lineRevenue;
@@ -737,10 +742,11 @@ export function calculateRevenueByOlfactiveFamily(
   let totalRevenue = 0;
 
   for (const order of confirmed) {
-    for (const item of order.items || []) {
+    for (const item of Array.isArray(order.items) ? order.items : []) {
+      if (!item || typeof item !== 'object') continue;
       const family = productFamilyMap.get(item.productId) || 'Otras Familias';
-      const qty = item.quantity && item.quantity > 0 ? item.quantity : 0;
-      const unitPrice = item.unitPriceCOP && item.unitPriceCOP > 0 ? item.unitPriceCOP : 0;
+      const qty = safeFiniteAmount(item.quantity);
+      const unitPrice = safeFiniteAmount(item.unitPriceCOP);
       const lineRev = qty * unitPrice;
 
       totalRevenue += lineRev;

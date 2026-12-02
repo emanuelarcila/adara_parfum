@@ -1,5 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { Product, CartItem, Order, DateRange, OrderStatus, PaymentStatus, ProductVariantItem, isPricedVariant, isPurchasableVariant } from './types';
+import {
+  Product,
+  CartItem,
+  Order,
+  OrderItem,
+  DateRange,
+  OrderStatus,
+  PaymentStatus,
+  SalesChannel,
+  ProductVariantItem,
+  getCartItemKey,
+  isPricedVariant,
+  isPurchasableVariant
+} from './types';
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, getProductImageUrl } from './data/mockData';
 
 // Common Components
@@ -16,7 +29,10 @@ import { StoreFooter } from './components/store/StoreFooter';
 
 // Admin Components (Loaded on-demand with React.lazy for bundle optimization)
 import type { AdminTab } from './components/admin/AdminLayout';
-import { AdminLoginModal } from './components/admin/AdminLoginModal';
+
+const AdminLoginModal = React.lazy(() =>
+  import('./components/admin/AdminLoginModal').then((m) => ({ default: m.AdminLoginModal }))
+);
 
 const AdminLayout = React.lazy(() =>
   import('./components/admin/AdminLayout').then((m) => ({ default: m.AdminLayout }))
@@ -48,6 +64,189 @@ import {
   adjustManualStock
 } from './services/orderInventoryService';
 import { reconcileCartWithCatalog } from './services/cartValidationService';
+import { scheduleStorefrontCacheWarmup } from './services/assetCacheService';
+import { readStorageJson, writeStorageJson } from './lib/storage';
+import {
+  hasProductVariants,
+  resolveAvailableStock
+} from './services/productCatalogService';
+
+const VALID_ORDER_STATUSES = new Set<OrderStatus>(['pending', 'preparing', 'shipped', 'delivered', 'cancelled']);
+const VALID_PAYMENT_STATUSES = new Set<PaymentStatus>(['paid', 'pending', 'on_delivery']);
+const VALID_CHANNELS = new Set<SalesChannel>(['Tienda Web', 'WhatsApp', 'Boutique Bogotá', 'Distribuidor']);
+
+function sanitizeStringArray(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+}
+
+function sanitizeVariantsFromStorage(raw: unknown): ProductVariantItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const cleaned: ProductVariantItem[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const v = entry as Partial<ProductVariantItem>;
+    if (typeof v.id !== 'string' || !v.id.trim() || typeof v.volume !== 'string' || !v.volume.trim()) continue;
+    const vStock = typeof v.stock === 'number' && Number.isFinite(v.stock) && v.stock >= 0 ? Math.floor(v.stock) : 0;
+    const vPrice = typeof v.priceCOP === 'number' && Number.isFinite(v.priceCOP) && v.priceCOP > 0 ? v.priceCOP : null;
+    const vThreshold = typeof v.threshold === 'number' && Number.isFinite(v.threshold) && v.threshold >= 0 ? Math.floor(v.threshold) : undefined;
+    cleaned.push({
+      id: v.id.trim(),
+      volume: v.volume.trim(),
+      sku: typeof v.sku === 'string' && v.sku.trim() ? v.sku.trim() : undefined,
+      priceCOP: vPrice,
+      stock: vStock,
+      ...(vThreshold !== undefined ? { threshold: vThreshold } : {}),
+      status: v.status === 'paused' || v.status === 'sold-out' ? v.status : 'active'
+    });
+  }
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function sanitizeProductFromStorage(raw: unknown): Product | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const p = raw as Partial<Product>;
+  if (typeof p.id !== 'string' || !p.id.trim() || typeof p.name !== 'string' || !p.name.trim()) {
+    return null;
+  }
+  const safeVariants = sanitizeVariantsFromStorage(p.variants);
+  const safeStock = safeVariants
+    ? safeVariants.reduce((sum, v) => sum + v.stock, 0)
+    : typeof p.stock === 'number' && Number.isFinite(p.stock) && p.stock >= 0
+    ? Math.floor(p.stock)
+    : 0;
+  const safePrice =
+    typeof p.priceCOP === 'number' && Number.isFinite(p.priceCOP) && p.priceCOP > 0 ? p.priceCOP : null;
+  const safeThreshold =
+    typeof p.threshold === 'number' && Number.isFinite(p.threshold) && p.threshold >= 0
+      ? Math.floor(p.threshold)
+      : undefined;
+  const safeIntensity =
+    typeof p.intensity === 'number' && Number.isFinite(p.intensity) && p.intensity >= 1
+      ? Math.min(5, Math.round(p.intensity))
+      : null;
+
+  return {
+    id: p.id.trim(),
+    name: p.name.trim(),
+    subtitle: typeof p.subtitle === 'string' && p.subtitle.trim() ? p.subtitle.trim() : null,
+    brand: typeof p.brand === 'string' && p.brand.trim() ? p.brand.trim() : 'ADARA PARFUM',
+    volume: typeof p.volume === 'string' && p.volume.trim() ? p.volume.trim() : null,
+    priceCOP: safePrice,
+    stock: safeStock,
+    ...(safeThreshold !== undefined ? { threshold: safeThreshold } : {}),
+    family: typeof p.family === 'string' && p.family.trim() ? p.family : 'Otras Familias',
+    status:
+      p.status === 'active' || p.status === 'paused' || p.status === 'sold-out' || p.status === 'draft'
+        ? p.status
+        : 'active',
+    description: typeof p.description === 'string' ? p.description : null,
+    ...(p.notesTop !== undefined ? { notesTop: sanitizeStringArray(p.notesTop) || [] } : {}),
+    ...(p.notesHeart !== undefined ? { notesHeart: sanitizeStringArray(p.notesHeart) || [] } : {}),
+    ...(p.notesBase !== undefined ? { notesBase: sanitizeStringArray(p.notesBase) || [] } : {}),
+    ...(p.accords !== undefined ? { accords: sanitizeStringArray(p.accords) || [] } : {}),
+    image: getProductImageUrl(p),
+    featured: Boolean(p.featured),
+    intensity: safeIntensity,
+    ...(safeVariants ? { variants: safeVariants } : {})
+  };
+}
+
+function sanitizeOrderFromStorage(raw: unknown): Order | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Partial<Order>;
+  if (
+    typeof o.id !== 'string' ||
+    !o.id.trim() ||
+    typeof o.reference !== 'string' ||
+    !o.reference.trim() ||
+    !Array.isArray(o.items)
+  ) {
+    return null;
+  }
+
+  const safeItems: OrderItem[] = o.items
+    .map((rawItem): OrderItem | null => {
+      if (!rawItem || typeof rawItem !== 'object') return null;
+      const it = rawItem as Partial<OrderItem>;
+      if (typeof it.productId !== 'string' || !it.productId.trim()) return null;
+      const qty =
+        typeof it.quantity === 'number' && Number.isFinite(it.quantity) && it.quantity >= 1
+          ? Math.floor(it.quantity)
+          : 1;
+      const unitPrice =
+        typeof it.unitPriceCOP === 'number' && Number.isFinite(it.unitPriceCOP) && it.unitPriceCOP >= 0
+          ? it.unitPriceCOP
+          : 0;
+      return {
+        productId: it.productId.trim(),
+        ...(typeof it.variantId === 'string' && it.variantId.trim() ? { variantId: it.variantId.trim() } : {}),
+        ...(typeof it.volume === 'string' && it.volume.trim() ? { volume: it.volume.trim() } : {}),
+        productName: typeof it.productName === 'string' && it.productName.trim() ? it.productName.trim() : it.productId.trim(),
+        quantity: qty,
+        unitPriceCOP: unitPrice
+      };
+    })
+    .filter((it): it is OrderItem => it !== null);
+
+  if (safeItems.length === 0) return null;
+
+  return {
+    id: o.id.trim(),
+    reference: o.reference.trim(),
+    date: typeof o.date === 'string' && o.date.trim() ? o.date.trim() : 'Reciente',
+    customerName: typeof o.customerName === 'string' && o.customerName.trim() ? o.customerName : 'Cliente',
+    customerPhone: typeof o.customerPhone === 'string' ? o.customerPhone : '',
+    customerCity: typeof o.customerCity === 'string' ? o.customerCity : '',
+    channel: VALID_CHANNELS.has(o.channel as SalesChannel) ? (o.channel as SalesChannel) : 'Tienda Web',
+    items: safeItems,
+    totalCOP: typeof o.totalCOP === 'number' && Number.isFinite(o.totalCOP) && o.totalCOP >= 0 ? o.totalCOP : 0,
+    paymentStatus: VALID_PAYMENT_STATUSES.has(o.paymentStatus as PaymentStatus)
+      ? (o.paymentStatus as PaymentStatus)
+      : 'pending',
+    orderStatus: VALID_ORDER_STATUSES.has(o.orderStatus as OrderStatus)
+      ? (o.orderStatus as OrderStatus)
+      : 'pending',
+    ...(typeof o.notes === 'string' ? { notes: o.notes } : {}),
+    ...(typeof o.inventoryDeducted === 'boolean' ? { inventoryDeducted: o.inventoryDeducted } : {}),
+    ...(typeof o.paymentMethod === 'string' ? { paymentMethod: o.paymentMethod } : {}),
+    currency: 'COP'
+  };
+}
+
+function sanitizeCartFromStorage(rawList: unknown[]): CartItem[] {
+  const byKey = new Map<string, CartItem>();
+  for (const raw of rawList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = raw as Partial<CartItem>;
+    const safeProduct = sanitizeProductFromStorage(item.product);
+    if (!safeProduct) continue;
+
+    const safeQty =
+      typeof item.quantity === 'number' && Number.isFinite(item.quantity) && item.quantity >= 1
+        ? Math.floor(item.quantity)
+        : 1;
+    const safeUnitPrice =
+      typeof item.unitPriceCOP === 'number' && Number.isFinite(item.unitPriceCOP) && item.unitPriceCOP > 0
+        ? item.unitPriceCOP
+        : safeProduct.priceCOP;
+    const variantId = typeof item.variantId === 'string' && item.variantId.trim() ? item.variantId.trim() : undefined;
+    const key = getCartItemKey(safeProduct.id, variantId);
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.quantity += safeQty;
+    } else {
+      byKey.set(key, {
+        product: safeProduct,
+        variantId,
+        volume: typeof item.volume === 'string' && item.volume.trim() ? item.volume.trim() : safeProduct.volume || undefined,
+        unitPriceCOP: safeUnitPrice,
+        quantity: safeQty
+      });
+    }
+  }
+  return Array.from(byKey.values());
+}
 
 /**
  * Componente raíz y orquestador del estado global de ADARA PARFUM.
@@ -78,53 +277,36 @@ export const App: React.FC = () => {
 
   // Data state
   const [products, setProducts] = useState<Product[]>(() => {
-    try {
-      const saved = localStorage.getItem('adara_products_v2');
-      if (!saved) return INITIAL_PRODUCTS;
-      const parsed: Product[] = JSON.parse(saved);
-      if (!Array.isArray(parsed) || parsed.length === 0) return INITIAL_PRODUCTS;
+    const parsed = readStorageJson<unknown[]>(
+      'adara_products_v2',
+      INITIAL_PRODUCTS,
+      (val): val is unknown[] => Array.isArray(val) && val.length > 0
+    );
+    const sanitized = parsed
+      .map(sanitizeProductFromStorage)
+      .filter((p): p is Product => p !== null);
 
-      // Rehidratación y saneamiento de imágenes:
-      // Si el navegador almacenó productos con image nulo o vacío en sesiones previas,
-      // se rehidrata automáticamente con la imagen oficial correspondiente.
-      return parsed.map((p) => ({
-        ...p,
-        image: getProductImageUrl(p)
-      }));
-    } catch {
-      return INITIAL_PRODUCTS;
-    }
+    return sanitized.length > 0 ? sanitized : INITIAL_PRODUCTS;
   });
 
   const [orders, setOrders] = useState<Order[]>(() => {
-    const saved = localStorage.getItem('adara_orders_v2');
-    return saved ? JSON.parse(saved) : INITIAL_ORDERS;
+    const parsed = readStorageJson<unknown[]>(
+      'adara_orders_v2',
+      INITIAL_ORDERS,
+      (val): val is unknown[] => Array.isArray(val)
+    );
+    return parsed
+      .map(sanitizeOrderFromStorage)
+      .filter((o): o is Order => o !== null);
   });
 
   const [cart, setCart] = useState<CartItem[]>(() => {
-    try {
-      const saved = localStorage.getItem('adara_cart_v2');
-      if (!saved) return [];
-      const parsed = JSON.parse(saved);
-      if (!Array.isArray(parsed)) return [];
-      return parsed
-        .map((item: any) => {
-          if (!item || !item.product) return null;
-          const normalizedItem: CartItem = {
-            product: item.product,
-            variantId: item.variantId || undefined,
-            volume: item.volume || item.product.volume || undefined,
-            unitPriceCOP: typeof item.unitPriceCOP === 'number'
-              ? item.unitPriceCOP
-              : (typeof item.product.priceCOP === 'number' ? item.product.priceCOP : null),
-            quantity: typeof item.quantity === 'number' && item.quantity > 0 ? Math.floor(item.quantity) : 1
-          };
-          return normalizedItem;
-        })
-        .filter(Boolean) as CartItem[];
-    } catch {
-      return [];
-    }
+    const parsed = readStorageJson<unknown[]>(
+      'adara_cart_v2',
+      [],
+      (val): val is unknown[] => Array.isArray(val)
+    );
+    return sanitizeCartFromStorage(parsed);
   });
 
   // UI state
@@ -133,17 +315,17 @@ export const App: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
-  // Persist Data Changes
+  // Persist Data Changes safely
   useEffect(() => {
-    localStorage.setItem('adara_products_v2', JSON.stringify(products));
+    writeStorageJson('adara_products_v2', products);
   }, [products]);
 
   useEffect(() => {
-    localStorage.setItem('adara_orders_v2', JSON.stringify(orders));
+    writeStorageJson('adara_orders_v2', orders);
   }, [orders]);
 
   useEffect(() => {
-    localStorage.setItem('adara_cart_v2', JSON.stringify(cart));
+    writeStorageJson('adara_cart_v2', cart);
   }, [cart]);
 
   // Reconciliación de integridad del carrito contra el catálogo autoritativo
@@ -153,6 +335,12 @@ export const App: React.FC = () => {
       return hasChanges ? validItems : prevCart;
     });
   }, [products]);
+
+  // Generación proactiva de caché y pre-decodificación GPU de imágenes al abrir la tienda
+  useEffect(() => {
+    if (currentView !== 'store') return;
+    return scheduleStorefrontCacheWarmup(products);
+  }, [products, currentView]);
 
   // Observe Firebase Authentication session changes with strict UID authorization
   useEffect(() => {
@@ -197,115 +385,112 @@ export const App: React.FC = () => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // Cart Handlers (Fase 2.5A: Soporte integral de variantes 30ml, 50ml y 100ml)
+  // Cart Handlers (Soporte unificado para productos simples y variantes 30ml, 50ml, 100ml)
   const handleAddToCart = (product: Product, quantity = 1, selectedVariant?: ProductVariantItem) => {
-    // Si el producto tiene variantes, debe seleccionarse una variante válida y activa
-    if (product.variants && product.variants.length > 0) {
-      if (!selectedVariant) {
+    if (typeof quantity !== 'number' || !Number.isFinite(quantity) || quantity <= 0) {
+      return;
+    }
+    const safeQuantity = Math.max(1, Math.floor(quantity));
+    const authoritativeProduct = products.find((p) => p.id === product.id) || product;
+    const withVariants = hasProductVariants(authoritativeProduct);
+    const resolvedVariant =
+      withVariants && selectedVariant
+        ? authoritativeProduct.variants?.find((v) => v.id === selectedVariant.id) || selectedVariant
+        : undefined;
+
+    if (withVariants) {
+      if (!resolvedVariant) {
         showToast('warning', 'Selecciona una presentación', 'Debes elegir el tamaño (30ml, 50ml, 100ml) antes de añadir.');
         return;
       }
-
-      if (!isPricedVariant(selectedVariant)) {
-        showToast('warning', 'Precio bajo consulta', `${product.name} (${selectedVariant.volume}) no tiene precio fijado.`);
+      if (!isPricedVariant(resolvedVariant)) {
+        showToast('warning', 'Precio bajo consulta', `${authoritativeProduct.name} (${resolvedVariant.volume}) no tiene precio fijado.`);
         return;
       }
-
-      if (!isPurchasableVariant(selectedVariant)) {
-        showToast('warning', 'Presentación agotada', `${product.name} (${selectedVariant.volume}) no cuenta con existencias.`);
+      if (!isPurchasableVariant(resolvedVariant)) {
+        showToast('warning', 'Presentación agotada', `${authoritativeProduct.name} (${resolvedVariant.volume}) no cuenta con existencias.`);
         return;
       }
+    } else {
+      if (!authoritativeProduct.priceCOP || !Number.isFinite(authoritativeProduct.priceCOP) || authoritativeProduct.priceCOP <= 0) {
+        showToast('warning', 'Producto bajo consulta', `${authoritativeProduct.name} se encuentra en cotización y no admite compra directa.`);
+        return;
+      }
+      if (typeof authoritativeProduct.stock !== 'number' || !Number.isFinite(authoritativeProduct.stock) || authoritativeProduct.stock <= 0) {
+        showToast('warning', 'Sin existencias', `${authoritativeProduct.name} no cuenta con inventario disponible en este momento.`);
+        return;
+      }
+    }
 
-      const availableStock = typeof selectedVariant.stock === 'number' && selectedVariant.stock > 0 ? selectedVariant.stock : 1;
-      const unitPrice = selectedVariant.priceCOP!;
-      const volume = selectedVariant.volume;
-      const variantId = selectedVariant.id;
-
-      setCart((prev) => {
-        const existing = prev.find((item) => item.product.id === product.id && item.variantId === variantId);
-        if (existing) {
-          const nextQty = Math.min(existing.quantity + quantity, availableStock);
-          return prev.map((item) =>
-            item.product.id === product.id && item.variantId === variantId
-              ? { ...item, quantity: nextQty, unitPriceCOP: unitPrice, volume }
-              : item
-          );
-        }
-        return [
-          ...prev,
-          {
-            product,
-            variantId,
-            volume,
-            unitPriceCOP: unitPrice,
-            quantity: Math.min(quantity, availableStock)
-          }
-        ];
-      });
-
-      showToast('success', 'Añadido a tu bolsa', `${product.name} [${volume}] (x${quantity}) agregado a la selección.`);
+    const variantId = withVariants ? resolvedVariant!.id : undefined;
+    const volume = withVariants ? resolvedVariant!.volume : authoritativeProduct.volume || undefined;
+    const unitPrice = withVariants ? resolvedVariant!.priceCOP! : authoritativeProduct.priceCOP!;
+    const rawStock = withVariants ? resolvedVariant!.stock : authoritativeProduct.stock;
+    const availableStock = typeof rawStock === 'number' && Number.isFinite(rawStock) && rawStock > 0
+      ? Math.floor(rawStock)
+      : 0;
+    if (availableStock <= 0) {
+      showToast('warning', 'Sin existencias', `${authoritativeProduct.name} no cuenta con inventario disponible.`);
       return;
     }
 
-    // Flujo compatible con productos antiguos sin variantes
-    if (!product.priceCOP || product.priceCOP <= 0) {
-      showToast('warning', 'Producto bajo consulta', `${product.name} se encuentra en cotización y no admite compra directa.`);
+    const existingItem = cart.find(
+      (item) => item.product.id === authoritativeProduct.id && (item.variantId || '') === (variantId || '')
+    );
+    const targetNextQty = existingItem
+      ? Math.min(existingItem.quantity + safeQuantity, availableStock)
+      : Math.min(safeQuantity, availableStock);
+    const actualAdded = existingItem ? targetNextQty - existingItem.quantity : targetNextQty;
+
+    if (actualAdded <= 0) {
+      showToast('warning', 'Límite de existencias', `Ya tienes el máximo disponible (${availableStock} uds) en tu bolsa.`);
       return;
     }
-
-    if (typeof product.stock === 'number' && product.stock <= 0) {
-      showToast('warning', 'Sin existencias', `${product.name} no cuenta con inventario disponible en este momento.`);
-      return;
-    }
-
-    const availableStock = typeof product.stock === 'number' && product.stock > 0 ? product.stock : 99;
-    const unitPrice = product.priceCOP;
-    const volume = product.volume || undefined;
 
     setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id && !item.variantId);
+      const existing = prev.find(
+        (item) => item.product.id === authoritativeProduct.id && (item.variantId || '') === (variantId || '')
+      );
       if (existing) {
-        const nextQty = Math.min(existing.quantity + quantity, availableStock);
+        const nextQty = Math.min(existing.quantity + safeQuantity, availableStock);
         return prev.map((item) =>
-          item.product.id === product.id && !item.variantId
-            ? { ...item, quantity: nextQty, unitPriceCOP: unitPrice, volume }
+          item.product.id === authoritativeProduct.id && (item.variantId || '') === (variantId || '')
+            ? { ...item, product: authoritativeProduct, quantity: nextQty, unitPriceCOP: unitPrice, volume }
             : item
         );
       }
       return [
         ...prev,
         {
-          product,
-          variantId: undefined,
+          product: authoritativeProduct,
+          variantId,
           volume,
           unitPriceCOP: unitPrice,
-          quantity: Math.min(quantity, availableStock)
+          quantity: Math.min(safeQuantity, availableStock)
         }
       ];
     });
 
-    showToast('success', 'Añadido a tu bolsa', `${product.name} (x${quantity}) agregado a la selección.`);
+    const label = withVariants && volume ? `${authoritativeProduct.name} [${volume}]` : authoritativeProduct.name;
+    showToast('success', 'Añadido a tu bolsa', `${label} (x${actualAdded}) agregado a la selección.`);
   };
 
   const handleUpdateCartQuantity = (productId: string, delta: number, variantId?: string) => {
+    if (typeof delta !== 'number' || !Number.isFinite(delta) || !Number.isInteger(delta) || delta === 0) {
+      return;
+    }
     setCart((prev) =>
       prev
         .map((item) => {
           const matches = item.product.id === productId && (item.variantId || '') === (variantId || '');
-          if (matches) {
-            let maxQty = 99;
-            if (item.variantId && Array.isArray(item.product.variants)) {
-              const v = item.product.variants.find((vr) => vr.id === item.variantId);
-              if (v && typeof v.stock === 'number') maxQty = v.stock;
-            } else if (typeof item.product.stock === 'number' && item.product.stock > 0) {
-              maxQty = item.product.stock;
-            }
-            const newQty = Math.min(item.quantity + delta, maxQty);
-            return newQty > 0 ? { ...item, quantity: newQty } : null;
-          }
-          return item;
+          if (!matches) return item;
+          const authoritativeProduct = products.find((p) => p.id === productId) || item.product;
+          const stock = resolveAvailableStock(authoritativeProduct, item.variantId);
+          const maxQty = Number.isFinite(stock) && stock > 0 ? Math.floor(stock) : 0;
+          const newQty = Math.min(item.quantity + delta, maxQty);
+          return newQty > 0 ? { ...item, product: authoritativeProduct, quantity: newQty } : null;
         })
-        .filter(Boolean) as CartItem[]
+        .filter((it): it is CartItem => it !== null)
     );
   };
 
@@ -475,12 +660,16 @@ export const App: React.FC = () => {
       {/* Toast Feedback */}
       <Toast toasts={toasts} onDismiss={handleDismissToast} />
 
-      {/* Admin Login Gate Modal */}
-      <AdminLoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onLoginSuccess={handleLoginSuccess}
-      />
+      {/* Admin Login Gate Modal (Lazy-loaded on demand) */}
+      {isLoginModalOpen && (
+        <React.Suspense fallback={null}>
+          <AdminLoginModal
+            isOpen={isLoginModalOpen}
+            onClose={() => setIsLoginModalOpen(false)}
+            onLoginSuccess={handleLoginSuccess}
+          />
+        </React.Suspense>
+      )}
 
       {/* Render Public Store or Admin Dashboard (Secured: requires authorized admin) */}
       {currentView === 'store' || !currentUser || !isUserAdmin(currentUser) ? (
@@ -626,6 +815,7 @@ export const App: React.FC = () => {
                 selectedPeriod={selectedPeriod}
                 orders={orders}
                 products={products}
+                onNotify={showToast}
               />
             )}
           </AdminLayout>

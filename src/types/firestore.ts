@@ -2,7 +2,16 @@
 // SECCIÓN 1: IMPORTACIONES Y DEPENDENCIAS
 // ============================================================================
 
-import { Product, Order, OrderItem, OrderStatus, PaymentStatus, ProductVariantItem } from './index';
+import {
+  Product,
+  Order,
+  OrderItem,
+  OrderStatus,
+  PaymentStatus,
+  ProductVariantItem,
+  isPricedProduct,
+  isPurchasableProduct
+} from './index';
 
 // ============================================================================
 // SECCIÓN 2: MODELOS DE DOCUMENTO PARA CLOUD FIRESTORE
@@ -123,37 +132,8 @@ export interface InventoryMovement {
 // SECCIÓN 3: VALIDACIONES DE ESTRUCTURA Y DOMINIO
 // ============================================================================
 
-/**
- * Valida si un objeto producto posee un precio positivo válido en COP.
- *
- * @param p - Documento o fragmento de producto.
- * @returns `true` si el precio es un número mayor que 0.
- */
-export function isPricedProduct(p: { priceCOP?: number | null } | null | undefined): boolean {
-  if (!p) return false;
-  return typeof p.priceCOP === 'number' && !isNaN(p.priceCOP) && p.priceCOP > 0;
-}
-
-/**
- * Evalúa si una fragancia cumple las reglas comerciales de compra directa para visitantes.
- *
- * @param p - Documento o fragmento de producto.
- * @returns `true` si está activo, tiene precio mayor a cero y existencias disponibles.
- */
-export function isPurchasableProduct(
-  p: { status?: string; priceCOP?: number | null; stock?: number | null } | null | undefined
-): boolean {
-  if (!p) return false;
-  return (
-    p.status === 'active' &&
-    typeof p.priceCOP === 'number' &&
-    !isNaN(p.priceCOP) &&
-    p.priceCOP > 0 &&
-    typeof p.stock === 'number' &&
-    !isNaN(p.stock) &&
-    p.stock > 0
-  );
-}
+// Re-exportación de validaciones canónicas de precio y disponibilidad desde `src/types/index.ts`
+export { isPricedProduct, isPurchasableProduct };
 
 /**
  * Valida la integridad estructural de los datos de un producto antes de guardarlo en Firestore.
@@ -242,12 +222,19 @@ export function calculateVerifiedOrderTotal(
   const verifiedItems: OrderItem[] = [];
   let totalCOP = 0;
 
-  if (!items || items.length === 0) {
+  if (!Array.isArray(items) || items.length === 0) {
     errors.push('El pedido debe incluir al menos un producto.');
     return { totalCOP: 0, isValid: false, verifiedItems: [], errors };
   }
 
+  const cumulativeRequestedQty = new Map<string, number>();
+
   for (const item of items) {
+    if (!item || typeof item !== 'object') {
+      errors.push('Línea de pedido inválida.');
+      continue;
+    }
+
     const product = catalog.find((p) => p.id === item.productId);
     if (!product) {
       errors.push(`El producto con ID '${item.productId}' no existe en el catálogo oficial.`);
@@ -257,7 +244,12 @@ export function calculateVerifiedOrderTotal(
       errors.push(`El producto '${product.name}' no está disponible para la venta.`);
       continue;
     }
-    if (typeof item.quantity !== 'number' || isNaN(item.quantity) || item.quantity <= 0 || !Number.isInteger(item.quantity)) {
+    if (
+      typeof item.quantity !== 'number' ||
+      !Number.isFinite(item.quantity) ||
+      item.quantity <= 0 ||
+      !Number.isInteger(item.quantity)
+    ) {
       errors.push(`Cantidad inválida para '${product.name}'. Debe ser un número entero positivo.`);
       continue;
     }
@@ -270,7 +262,7 @@ export function calculateVerifiedOrderTotal(
         continue;
       }
 
-      const variant = product.variants!.find((v) => v.id === item.variantId);
+      const variant = product.variants!.find((v) => v && v.id === item.variantId);
       if (!variant) {
         errors.push(`La variante con ID '${item.variantId}' no existe para el producto '${product.name}'.`);
         continue;
@@ -279,12 +271,17 @@ export function calculateVerifiedOrderTotal(
         errors.push(`La variante '${variant.volume || variant.id}' de '${product.name}' no está disponible para la venta.`);
         continue;
       }
-      if (typeof variant.priceCOP !== 'number' || isNaN(variant.priceCOP) || variant.priceCOP <= 0) {
+      if (typeof variant.priceCOP !== 'number' || !Number.isFinite(variant.priceCOP) || variant.priceCOP <= 0) {
         errors.push(`La variante '${variant.volume || variant.id}' de '${product.name}' no tiene un precio válido fijado.`);
         continue;
       }
-      if (typeof variant.stock === 'number' && item.quantity > variant.stock) {
-        errors.push(`Stock insuficiente para '${product.name} (${variant.volume || variant.id})'. Disponibles: ${variant.stock}, solicitados: ${item.quantity}.`);
+
+      const stockKey = `${product.id}::${variant.id}`;
+      const nextCumulativeQty = (cumulativeRequestedQty.get(stockKey) || 0) + item.quantity;
+      cumulativeRequestedQty.set(stockKey, nextCumulativeQty);
+
+      if (typeof variant.stock === 'number' && nextCumulativeQty > variant.stock) {
+        errors.push(`Stock insuficiente para '${product.name} (${variant.volume || variant.id})'. Disponibles: ${variant.stock}, solicitados: ${nextCumulativeQty}.`);
         continue;
       }
       if (item.unitPriceCOP !== undefined && item.unitPriceCOP !== null && item.unitPriceCOP !== variant.priceCOP) {
@@ -308,12 +305,16 @@ export function calculateVerifiedOrderTotal(
         errors.push(`El producto '${product.name}' no maneja variantes, pero se especificó variantId '${item.variantId}'.`);
         continue;
       }
-      if (typeof product.priceCOP !== 'number' || isNaN(product.priceCOP) || product.priceCOP <= 0) {
+      if (typeof product.priceCOP !== 'number' || !Number.isFinite(product.priceCOP) || product.priceCOP <= 0) {
         errors.push(`El producto '${product.name}' no tiene precio fijado o no cuenta con inventario para venta.`);
         continue;
       }
-      if (typeof product.stock === 'number' && item.quantity > product.stock) {
-        errors.push(`Stock insuficiente para '${product.name}'. Disponibles: ${product.stock}, solicitados: ${item.quantity}.`);
+
+      const nextCumulativeQty = (cumulativeRequestedQty.get(product.id) || 0) + item.quantity;
+      cumulativeRequestedQty.set(product.id, nextCumulativeQty);
+
+      if (typeof product.stock === 'number' && nextCumulativeQty > product.stock) {
+        errors.push(`Stock insuficiente para '${product.name}'. Disponibles: ${product.stock}, solicitados: ${nextCumulativeQty}.`);
         continue;
       }
       if (item.unitPriceCOP !== undefined && item.unitPriceCOP !== null && item.unitPriceCOP !== product.priceCOP) {

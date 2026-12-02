@@ -7,8 +7,9 @@ import {
   isPurchasableVariant,
   isPricedVariant
 } from '../../types';
-import { formatCOP, getProductImageUrl } from '../../data/mockData';
-import { X, Plus, Minus, ShoppingBag, Sparkles } from 'lucide-react';
+import { formatCOP } from '../../data/mockData';
+import { ProductImage } from '../common/ProductImage';
+import { X, Plus, Minus, ShoppingBag } from 'lucide-react';
 
 /**
  * Propiedades del modal de ficha técnica y detalle inmersivo de la fragancia.
@@ -78,10 +79,17 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
   if (!product) return null;
 
-  const hasVariants = Boolean(Array.isArray(product.variants) && product.variants.length > 0);
-  const activeSelectedVariant = hasVariants && product.variants
-    ? product.variants.find((variant) => variant.id === selectedVariantId) || null
+  const variantsList = Array.isArray(product.variants)
+    ? product.variants.filter((v): v is ProductVariantItem => Boolean(v && typeof v === 'object' && v.id))
+    : [];
+  const hasVariants = variantsList.length > 0;
+  const activeSelectedVariant = hasVariants
+    ? variantsList.find((variant) => variant.id === selectedVariantId) || null
     : null;
+  const safeNotesTop = Array.isArray(product.notesTop) ? product.notesTop : [];
+  const safeNotesHeart = Array.isArray(product.notesHeart) ? product.notesHeart : [];
+  const safeNotesBase = Array.isArray(product.notesBase) ? product.notesBase : [];
+  const safeAccords = Array.isArray(product.accords) ? product.accords : [];
 
   // Derivaciones de negocio: Si tiene variantes, los precios y stock derivan estrictamente de la variante seleccionada
   const isProductOrVariantPriced = hasVariants
@@ -89,16 +97,32 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     : isPricedProduct(product);
 
   const isInventoryAvailable = hasVariants
-    ? Boolean(activeSelectedVariant && typeof activeSelectedVariant.stock === 'number' && activeSelectedVariant.stock > 0 && activeSelectedVariant.status === 'active')
-    : (typeof product.stock === 'number' ? product.stock > 0 && product.status === 'active' : false);
+    ? Boolean(
+        activeSelectedVariant &&
+          typeof activeSelectedVariant.stock === 'number' &&
+          Number.isFinite(activeSelectedVariant.stock) &&
+          activeSelectedVariant.stock > 0 &&
+          activeSelectedVariant.status === 'active'
+      )
+    : typeof product.stock === 'number' &&
+      Number.isFinite(product.stock) &&
+      product.stock > 0 &&
+      product.status === 'active';
 
   const isEligibleForPurchase = hasVariants
     ? isPurchasableVariant(activeSelectedVariant)
     : isPurchasableProduct(product);
 
   const maximumAvailableStock = hasVariants
-    ? (activeSelectedVariant && typeof activeSelectedVariant.stock === 'number' && activeSelectedVariant.stock > 0 ? activeSelectedVariant.stock : 1)
-    : (typeof product.stock === 'number' && product.stock > 0 ? product.stock : 1);
+    ? activeSelectedVariant &&
+      typeof activeSelectedVariant.stock === 'number' &&
+      Number.isFinite(activeSelectedVariant.stock) &&
+      activeSelectedVariant.stock > 0
+      ? Math.floor(activeSelectedVariant.stock)
+      : 1
+    : typeof product.stock === 'number' && Number.isFinite(product.stock) && product.stock > 0
+    ? Math.floor(product.stock)
+    : 1;
 
   const activeUnitPriceCOP = hasVariants
     ? (activeSelectedVariant ? activeSelectedVariant.priceCOP : null)
@@ -198,65 +222,16 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
               overflow: 'hidden'
             }}
           >
-            {(() => {
-              const displayImg = getProductImageUrl(product);
-              return (
-                <img
-                  src={displayImg}
-                  alt={product.name}
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                    const fb = (e.currentTarget.parentElement as HTMLElement)?.querySelector('.modal-luxury-fallback');
-                    if (fb) (fb as HTMLElement).style.display = 'flex';
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    maxHeight: '520px',
-                    objectFit: 'cover'
-                  }}
-                />
-              );
-            })()}
-
-            {/* Fallback Monogram when no image or image load fails */}
-            <div
-              className="modal-luxury-fallback"
-              style={{
-                display: 'none',
-                position: 'absolute',
-                inset: 0,
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: '#121210',
-                backgroundImage: 'radial-gradient(circle at 50% 40%, rgba(198, 161, 91, 0.15) 0%, transparent 70%)',
-                padding: '32px',
-                textAlign: 'center'
+            <ProductImage
+              product={product}
+              fallbackSize="modal"
+              imgStyle={{
+                width: '100%',
+                height: '100%',
+                maxHeight: '520px',
+                objectFit: 'cover'
               }}
-            >
-              <div
-                style={{
-                  width: '64px',
-                  height: '64px',
-                  borderRadius: '50%',
-                  border: '1px solid rgba(198, 161, 91, 0.4)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginBottom: '16px',
-                  backgroundColor: 'rgba(11, 11, 10, 0.7)'
-                }}
-              >
-                <Sparkles size={26} color="var(--color-gold)" />
-              </div>
-              <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.22em', color: 'var(--color-gold)', marginBottom: '6px' }}>
-                {product.brand || 'ADARA PARFUM'}
-              </span>
-              <span style={{ fontSize: '18px', fontWeight: 600, color: 'var(--color-ivory)', maxWidth: '85%' }}>
-                {product.name}
-              </span>
-            </div>
+            />
 
             <div
               style={{
@@ -274,7 +249,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 color: 'var(--color-gold)'
               }}
             >
-              {(product.brand || 'ADARA PARFUM').toUpperCase()}{activeSelectedVariant ? ` · ${activeSelectedVariant.volume.toUpperCase()}` : product.volume ? ` · ${product.volume.toUpperCase()}` : ''}
+              {(product.brand || 'ADARA PARFUM').toUpperCase()}{activeSelectedVariant && typeof activeSelectedVariant.volume === 'string' ? ` · ${activeSelectedVariant.volume.toUpperCase()}` : typeof product.volume === 'string' && product.volume ? ` · ${product.volume.toUpperCase()}` : ''}
             </div>
           </div>
 
@@ -316,46 +291,46 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 Pirámide Olfativa
               </div>
 
-              {(product.notesTop?.length || product.notesHeart?.length || product.notesBase?.length) ? (
+              {(safeNotesTop.length || safeNotesHeart.length || safeNotesBase.length) ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontSize: '12px' }}>
-                  {product.notesTop && product.notesTop.length > 0 && (
+                  {safeNotesTop.length > 0 && (
                     <div>
                       <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 600, marginRight: '8px' }}>
                         Salida:
                       </span>
                       <span style={{ color: 'var(--color-ivory)' }}>
-                        {product.notesTop.join(' · ')}
+                        {safeNotesTop.join(' · ')}
                       </span>
                     </div>
                   )}
-                  {product.notesHeart && product.notesHeart.length > 0 && (
+                  {safeNotesHeart.length > 0 && (
                     <div>
                       <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 600, marginRight: '8px' }}>
                         Corazón:
                       </span>
                       <span style={{ color: 'var(--color-ivory)' }}>
-                        {product.notesHeart.join(' · ')}
+                        {safeNotesHeart.join(' · ')}
                       </span>
                     </div>
                   )}
-                  {product.notesBase && product.notesBase.length > 0 && (
+                  {safeNotesBase.length > 0 && (
                     <div>
                       <span style={{ color: 'var(--color-text-tertiary)', fontWeight: 600, marginRight: '8px' }}>
                         Fondo:
                       </span>
                       <span style={{ color: 'var(--color-gold-light)' }}>
-                        {product.notesBase.join(' · ')}
+                        {safeNotesBase.join(' · ')}
                       </span>
                     </div>
                   )}
                 </div>
-              ) : product.accords && product.accords.length > 0 ? (
+              ) : safeAccords.length > 0 ? (
                 <div>
                   <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)', marginBottom: '8px' }}>
                     Acordes Principales:
                   </div>
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    {product.accords.map((accord, idx) => (
+                    {safeAccords.map((accord, idx) => (
                       <span
                         key={idx}
                         style={{
@@ -380,7 +355,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             </div>
 
             {/* Presentation / Variant Selector (Fase 2.5A) */}
-            {hasVariants && product.variants && product.variants.length > 0 && (
+            {hasVariants && (
               <div className="modal-variants-section" style={{ marginBottom: '24px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                   <span style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.18em', color: 'var(--color-gold)', fontWeight: 600 }}>
@@ -388,15 +363,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   </span>
                   {activeSelectedVariant && (
                     <span style={{ fontSize: '11px', color: 'var(--color-text-secondary)' }}>
-                      {typeof activeSelectedVariant.stock === 'number' && activeSelectedVariant.stock > 0
+                      {typeof activeSelectedVariant.stock === 'number' && Number.isFinite(activeSelectedVariant.stock) && activeSelectedVariant.stock > 0
                         ? `${activeSelectedVariant.stock} ${activeSelectedVariant.stock === 1 ? 'unidad disponible' : 'unidades disponibles'}`
                         : 'Agotado'}
                     </span>
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${product.variants.length}, 1fr)`, gap: '10px' }}>
-                  {product.variants.map((variant) => {
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(92px, 1fr))', gap: '10px' }}>
+                  {variantsList.map((variant) => {
                     const isSelected = variant.id === selectedVariantId;
                     const variantPriced = isPricedVariant(variant);
                     const variantPurchasable = isPurchasableVariant(variant);

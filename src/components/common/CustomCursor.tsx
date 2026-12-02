@@ -3,93 +3,154 @@
  *
  * Implementa una experiencia de puntero fluido con efecto de seguimiento elástico (Lerp)
  * y detección de elementos interactivos (`button`, `a`, `[data-cursor]`).
+ * Manipula directamente nodos DOM mediante `useRef` (cero re-renders en React durante scroll o movimiento)
+ * y detiene el ciclo `requestAnimationFrame` en reposo para mantener el hilo principal libre a 60/120 FPS.
  * Se desactiva automáticamente en pantallas táctiles (`pointer: coarse`).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 /**
- * Componente de cursor interactivo con micro-animaciones en tiempo real.
+ * Componente de cursor interactivo optimizado sin re-renders de frame.
  */
 export const CustomCursor: React.FC = () => {
-  const [pos, setPos] = useState({ x: -100, y: -100 });
-  const [ringPos, setRingPos] = useState({ x: -100, y: -100 });
-  const [isHovering, setIsHovering] = useState(false);
-  const [cursorText, setCursorText] = useState('');
-  const [isVisible, setIsVisible] = useState(false);
+  const dotRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     // Solo activar si el dispositivo dispone de puntero de precisión (mouse / touchpad)
-    if (!window.matchMedia('(pointer: fine)').matches) return;
+    if (typeof window === 'undefined' || !window.matchMedia('(pointer: fine)').matches) {
+      return;
+    }
 
     let targetX = -100;
     let targetY = -100;
     let currentX = -100;
     let currentY = -100;
-    let animId: number;
+    let isVisible = false;
+    let isHovering = false;
+    let lastLabel = '';
+    let animId: number | null = null;
+
+    const applyVisibility = (visible: boolean) => {
+      if (isVisible === visible) return;
+      isVisible = visible;
+      const opacity = visible ? '1' : '0';
+      if (dotRef.current) dotRef.current.style.opacity = opacity;
+      if (ringRef.current) ringRef.current.style.opacity = opacity;
+    };
+
+    const renderFrame = () => {
+      const dx = targetX - currentX;
+      const dy = targetY - currentY;
+
+      currentX += dx * 0.22;
+      currentY += dy * 0.22;
+
+      if (ringRef.current) {
+        const halfSize = isHovering ? 29 : 17;
+        ringRef.current.style.transform = `translate3d(${currentX - halfSize}px, ${currentY - halfSize}px, 0)`;
+      }
+
+      // Si el anillo ya alcanzó al puntero, suspender RAF hasta el próximo movimiento
+      if (Math.abs(dx) < 0.15 && Math.abs(dy) < 0.15) {
+        currentX = targetX;
+        currentY = targetY;
+        if (ringRef.current) {
+          const halfSize = isHovering ? 29 : 17;
+          ringRef.current.style.transform = `translate3d(${currentX - halfSize}px, ${currentY - halfSize}px, 0)`;
+        }
+        animId = null;
+        return;
+      }
+
+      animId = requestAnimationFrame(renderFrame);
+    };
+
+    const scheduleFrame = () => {
+      if (animId === null) {
+        animId = requestAnimationFrame(renderFrame);
+      }
+    };
 
     const handleMouseMove = (e: MouseEvent) => {
       targetX = e.clientX;
       targetY = e.clientY;
-      setPos({ x: targetX, y: targetY });
-      if (!isVisible) setIsVisible(true);
+
+      if (!isVisible) {
+        currentX = targetX;
+        currentY = targetY;
+        applyVisibility(true);
+      }
+
+      if (dotRef.current) {
+        dotRef.current.style.transform = `translate3d(${targetX - 3}px, ${targetY - 3}px, 0)`;
+      }
 
       const target = e.target as HTMLElement | null;
       if (target) {
         const interactive = target.closest('button, a, input, select, [data-cursor], .interactive');
-        if (interactive) {
-          setIsHovering(true);
-          const customLabel = interactive.getAttribute('data-cursor');
-          setCursorText(customLabel || '');
-        } else {
-          setIsHovering(false);
-          setCursorText('');
+        const nextHovering = Boolean(interactive);
+        const nextLabel = interactive ? (interactive.getAttribute('data-cursor') || '') : '';
+
+        if (nextHovering !== isHovering) {
+          isHovering = nextHovering;
+          if (ringRef.current) {
+            ringRef.current.classList.toggle('is-hovering', isHovering);
+          }
+        }
+
+        if (nextLabel !== lastLabel) {
+          lastLabel = nextLabel;
+          if (labelRef.current) {
+            labelRef.current.textContent = nextLabel;
+            labelRef.current.style.display = nextLabel ? 'inline' : 'none';
+          }
         }
       }
+
+      scheduleFrame();
     };
 
     const handleMouseLeave = () => {
-      setIsVisible(false);
+      applyVisibility(false);
     };
 
-    // Interpolación lineal suave (Lerp) para el anillo exterior
-    const render = () => {
-      currentX += (targetX - currentX) * 0.18;
-      currentY += (targetY - currentY) * 0.18;
-      setRingPos({ x: currentX, y: currentY });
-      animId = requestAnimationFrame(render);
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseleave', handleMouseLeave);
-    animId = requestAnimationFrame(render);
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    document.addEventListener('mouseleave', handleMouseLeave, { passive: true });
 
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseleave', handleMouseLeave);
-      cancelAnimationFrame(animId);
+      if (animId !== null) cancelAnimationFrame(animId);
     };
-  }, [isVisible]);
-
-  if (!isVisible) return null;
+  }, []);
 
   return (
     <>
       <div
+        ref={dotRef}
         className="custom-cursor-dot"
         style={{
-          transform: `translate3d(${pos.x}px, ${pos.y}px, 0)`
+          opacity: 0,
+          transform: 'translate3d(-100px, -100px, 0)'
         }}
       />
       <div
-        className={`custom-cursor-ring ${isHovering ? 'is-hovering' : ''}`}
+        ref={ringRef}
+        className="custom-cursor-ring"
         style={{
-          transform: `translate3d(${ringPos.x - (isHovering ? 29 : 17)}px, ${ringPos.y - (isHovering ? 29 : 17)}px, 0)`
+          opacity: 0,
+          transform: 'translate3d(-100px, -100px, 0)'
         }}
       >
-        {cursorText && <span className="custom-cursor-label">{cursorText}</span>}
+        <span
+          ref={labelRef}
+          className="custom-cursor-label"
+          style={{ display: 'none' }}
+        />
       </div>
     </>
   );
 };
-

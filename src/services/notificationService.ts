@@ -4,6 +4,7 @@
 
 import { Product, Order } from '../types';
 import { parseOrderTimestamp } from './commercialAnalyticsService';
+import { readStorageJson, writeStorageJson } from '../lib/storage';
 
 // ============================================================================
 // SECCIÓN 2: TIPOS Y CONSTANTES DE NOTIFICACIÓN
@@ -64,22 +65,12 @@ export const NOTIFICATIONS_STORAGE_KEY = 'adara_notifications_read_v1';
  * @returns Conjunto (`Set<string>`) con los IDs leídos previamente.
  */
 export function getStoredReadNotificationIds(): Set<string> {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return new Set<string>();
-  }
-
-  try {
-    const raw = window.localStorage.getItem(NOTIFICATIONS_STORAGE_KEY);
-    if (!raw) return new Set<string>();
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return new Set<string>(parsed.filter((item): item is string => typeof item === 'string'));
-    }
-  } catch (error) {
-    console.warn('ADARA: Error al leer notificaciones leídas de localStorage', error);
-  }
-
-  return new Set<string>();
+  const list = readStorageJson<string[]>(
+    NOTIFICATIONS_STORAGE_KEY,
+    [],
+    (val): val is string[] => Array.isArray(val)
+  );
+  return new Set<string>(list.filter((item): item is string => typeof item === 'string'));
 }
 
 /**
@@ -88,16 +79,8 @@ export function getStoredReadNotificationIds(): Set<string> {
  * @param ids - Conjunto o arreglo de cadenas con los IDs de alertas ya leídas.
  */
 export function saveStoredReadNotificationIds(ids: Set<string> | string[]): void {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return;
-  }
-
-  try {
-    const list = Array.isArray(ids) ? ids : Array.from(ids);
-    window.localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(list));
-  } catch (error) {
-    console.warn('ADARA: Error al persistir notificaciones leídas en localStorage', error);
-  }
+  const list = Array.isArray(ids) ? ids : Array.from(ids);
+  writeStorageJson(NOTIFICATIONS_STORAGE_KEY, list);
 }
 
 /**
@@ -133,9 +116,38 @@ export function markAllNotificationsAsRead(
   return updated;
 }
 
-// ============================================================================
-// SECCIÓN 4: GENERACIÓN Y EVALUACIÓN DE ALERTAS OPERATIVAS
-// ============================================================================
+function buildStockNotification(params: {
+  productId: string;
+  productName: string;
+  stock: number;
+  threshold: number;
+  variantId?: string;
+  skuOrVolume?: string;
+  readIds: Set<string>;
+}): AdminNotification | null {
+  const { productId, productName, stock, threshold, variantId, skuOrVolume, readIds } = params;
+  if (stock > threshold) return null;
+
+  const isOut = stock === 0;
+  const suffix = variantId ? `${productId}-${variantId}` : productId;
+  const id = isOut ? `notif-stock-out-${suffix}` : `notif-stock-low-${suffix}`;
+  const label = variantId && skuOrVolume ? `${productName} (${skuOrVolume})` : productName;
+
+  return {
+    id,
+    type: isOut ? 'stock_out' : 'stock_low',
+    title: isOut ? `Agotado: ${label}` : `Stock bajo: ${label}`,
+    message: isOut
+      ? '0 unidades disponibles en taller Bogotá. Requiere reposición inmediata.'
+      : `Quedan ${stock} unidades en taller (umbral mínimo: ${threshold} uds).`,
+    date: 'Alerta activa',
+    read: readIds.has(id),
+    targetTab: 'inventory',
+    targetId: productId,
+    severity: isOut ? 'danger' : 'warning',
+    skuOrVolume
+  };
+}
 
 /**
  * Genera la lista completa y deduplicada de notificaciones activas
@@ -234,80 +246,31 @@ export function generateNotifications(
       if (Array.isArray(product.variants) && product.variants.length > 0) {
         for (const variant of product.variants) {
           if (!variant || !variant.id) continue;
-
-          const threshold = typeof variant.threshold === 'number'
-            ? variant.threshold
-            : typeof product.threshold === 'number'
-            ? product.threshold
-            : 3;
-
-          const variantStock = typeof variant.stock === 'number' ? variant.stock : 0;
-          const volLabel = variant.volume || 'Presentación';
-
-          if (variantStock === 0) {
-            const id = `notif-stock-out-${product.id}-${variant.id}`;
-            notifications.push({
-              id,
-              type: 'stock_out',
-              title: `Agotado: ${product.name} (${volLabel})`,
-              message: `0 unidades en taller Bogotá. Requiere orden de reposición inmediata.`,
-              date: 'Alerta activa',
-              read: readIds.has(id),
-              targetTab: 'inventory',
-              targetId: product.id,
-              severity: 'danger',
-              skuOrVolume: volLabel
-            });
-          } else if (variantStock <= threshold) {
-            const id = `notif-stock-low-${product.id}-${variant.id}`;
-            notifications.push({
-              id,
-              type: 'stock_low',
-              title: `Stock bajo: ${product.name} (${volLabel})`,
-              message: `Quedan ${variantStock} uds en taller (umbral mínimo: ${threshold} uds).`,
-              date: 'Alerta activa',
-              read: readIds.has(id),
-              targetTab: 'inventory',
-              targetId: product.id,
-              severity: 'warning',
-              skuOrVolume: volLabel
-            });
-          }
+          const notif = buildStockNotification({
+            productId: product.id,
+            productName: product.name,
+            stock: typeof variant.stock === 'number' ? variant.stock : 0,
+            threshold: typeof variant.threshold === 'number'
+              ? variant.threshold
+              : typeof product.threshold === 'number'
+              ? product.threshold
+              : 3,
+            variantId: variant.id,
+            skuOrVolume: variant.volume || 'Presentación',
+            readIds
+          });
+          if (notif) notifications.push(notif);
         }
       } else {
-        // Evaluación estándar a nivel de producto principal
-        const threshold = typeof product.threshold === 'number' ? product.threshold : 3;
-        const stock = typeof product.stock === 'number' ? product.stock : 0;
-
-        if (stock === 0) {
-          const id = `notif-stock-out-${product.id}`;
-          notifications.push({
-            id,
-            type: 'stock_out',
-            title: `Agotado: ${product.name}`,
-            message: `0 unidades disponibles en taller Bogotá. Requiere reposición inmediata.`,
-            date: 'Alerta activa',
-            read: readIds.has(id),
-            targetTab: 'inventory',
-            targetId: product.id,
-            severity: 'danger',
-            skuOrVolume: product.volume || undefined
-          });
-        } else if (stock <= threshold) {
-          const id = `notif-stock-low-${product.id}`;
-          notifications.push({
-            id,
-            type: 'stock_low',
-            title: `Stock bajo: ${product.name}`,
-            message: `Quedan ${stock} unidades en taller (umbral mínimo: ${threshold} uds).`,
-            date: 'Alerta activa',
-            read: readIds.has(id),
-            targetTab: 'inventory',
-            targetId: product.id,
-            severity: 'warning',
-            skuOrVolume: product.volume || undefined
-          });
-        }
+        const notif = buildStockNotification({
+          productId: product.id,
+          productName: product.name,
+          stock: typeof product.stock === 'number' ? product.stock : 0,
+          threshold: typeof product.threshold === 'number' ? product.threshold : 3,
+          skuOrVolume: product.volume || undefined,
+          readIds
+        });
+        if (notif) notifications.push(notif);
       }
     }
   }
