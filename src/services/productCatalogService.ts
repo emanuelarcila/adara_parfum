@@ -9,6 +9,7 @@
 
 import {
   Product,
+  FragranceSpecialty,
   ProductVariantItem,
   isPricedProduct,
   isPurchasableProduct,
@@ -16,6 +17,77 @@ import {
   isPurchasableVariant
 } from '../types';
 import { formatCOP, formatProductPrice } from '../data/mockData';
+
+export const FRAGRANCE_SPECIALTIES: readonly FragranceSpecialty[] = ['Diseñador', 'Árabes', 'Nicho'];
+
+const ARABIC_HOUSE_PATTERN =
+  /\b(afnan|lattafa|armaf|al haramain|haramain|rasasi|swiss arabian|arabiyat|bharara|zimaya|dumont|maison alhambra|ajmal|khadlaj|paris corner|orientica|fragrance world|ahmed al maghribi|ard al zaafaran)\b/;
+const ARABIC_SCENT_SIGNAL_PATTERN =
+  /\b(oud royale?|oud|bakhoor|bakhour|khamrah|asad|fakhar|club de nuit|khashab|sultan|emir|sheikh)\b/;
+const NICHE_HOUSE_PATTERN =
+  /\b(creed|xerjoff|parfums de marly|marly|initio|nishane|maison francis kurkdjian|kurkdjian|byredo|le labo|diptyque|amouage|mancera|montale|tiziana terenzi|terenzi|roja|orto parisi|nasomatto|penhaligon|kilian|clive christian|bond no|memo paris|serge lutens|frederic malle|mind games|sospiro)\b/;
+const DESIGNER_HOUSE_PATTERN =
+  /\b(dior|christian dior|chanel|yves saint laurent|ysl|giorgio armani|armani|versace|paco rabanne|rabanne|carolina herrera|givenchy|jean paul gaultier|jpg|valentino|prada|burberry|calvin klein|hugo boss|bvlgari|bulgari|montblanc|dolce|azzaro|mugler|hermes|tom ford|gucci|polo|ralph lauren|lacoste|issey miyake)\b/;
+
+function normalizeCatalogToken(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Normaliza un valor explícito de especialidad si coincide con `'Diseñador'`, `'Árabes'` o `'Nicho'`.
+ */
+export function parseFragranceSpecialty(raw: unknown): FragranceSpecialty | null {
+  const norm = normalizeCatalogToken(raw);
+  if (!norm) return null;
+  if (norm === 'disenador' || norm === 'designer') return 'Diseñador';
+  if (norm === 'arabes' || norm === 'arabe' || norm === 'arabic' || norm === 'oriental arabe') {
+    return 'Árabes';
+  }
+  if (norm === 'nicho' || norm === 'niche') return 'Nicho';
+  return null;
+}
+
+/**
+ * Resuelve de forma pura y determinista la especialidad (`Diseñador`, `Árabes` o `Nicho`)
+ * de cualquier fragancia, priorizando su campo explícito y utilizando inferencia fiable
+ * por casa perfumista o perfil olfativo como respaldo.
+ */
+export function resolveProductSpecialty(
+  product?: Pick<Product, 'category' | 'brand' | 'family' | 'name' | 'subtitle'> | null
+): FragranceSpecialty {
+  if (!product) return 'Diseñador';
+
+  const explicit = parseFragranceSpecialty(product.category);
+  if (explicit) return explicit;
+
+  const brandNorm = normalizeCatalogToken(product.brand);
+  const nameNorm = normalizeCatalogToken(product.name);
+  const subtitleNorm = normalizeCatalogToken(product.subtitle);
+  const familyNorm = normalizeCatalogToken(product.family);
+  const combined = `${brandNorm} ${nameNorm} ${subtitleNorm}`;
+
+  if (ARABIC_HOUSE_PATTERN.test(combined) || ARABIC_SCENT_SIGNAL_PATTERN.test(nameNorm)) {
+    return 'Árabes';
+  }
+  if (NICHE_HOUSE_PATTERN.test(combined) || /\b(extrait|nicho|niche|atelier|edicion monolito|noche perpetua|fuego & carbon)\b/.test(combined)) {
+    return 'Nicho';
+  }
+  if (DESIGNER_HOUSE_PATTERN.test(brandNorm)) {
+    return 'Diseñador';
+  }
+  if (/(oriental|ambar)/.test(familyNorm) && /(resina|oud|miel)/.test(nameNorm + subtitleNorm)) {
+    return 'Árabes';
+  }
+  if (/(floral oscuro|cuero)/.test(familyNorm)) {
+    return 'Nicho';
+  }
+  return 'Diseñador';
+}
 
 export type CatalogSortOption = 'featured' | 'price-asc' | 'price-desc' | 'name';
 

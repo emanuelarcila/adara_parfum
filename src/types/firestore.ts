@@ -4,6 +4,7 @@
 
 import {
   Product,
+  FragranceSpecialty,
   Order,
   OrderItem,
   OrderStatus,
@@ -46,6 +47,8 @@ export interface FirestoreProductDocument {
   gender: 'Femenino' | 'Masculino' | 'Unisex' | string;
   /** Familia olfativa oficial asignada en el Catálogo Maestro. */
   family: string;
+  /** Especialidad curatorial en vitrina (`'Diseñador' | 'Árabes' | 'Nicho'`). */
+  category?: FragranceSpecialty | null;
   /** Arreglo estructurado de acordes principales de la fragancia. */
   accords: string[];
   /** Acorde primario. */

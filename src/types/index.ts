@@ -33,6 +33,21 @@ export type OlfactiveFamily =
   | (string & {});
 
 /**
+ * Especialidades curatoriales principales de la vitrina de ADARA PARFUM.
+ */
+export type FragranceSpecialty = 'Diseñador' | 'Árabes' | 'Nicho';
+
+/**
+ * Coordenadas visuales de origen para la transición espacial del nicho empotrado.
+ */
+export interface ShowroomOriginRect {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+/**
  * Volúmenes y presentaciones físicas de fragancias disponibles comercialmente.
  *
  * @remarks
@@ -90,6 +105,8 @@ export interface Product {
   threshold?: number;
   /** Familia olfativa predominante. */
   family: OlfactiveFamily;
+  /** Especialidad o casa curatorial de exhibición en vitrina (`'Diseñador' | 'Árabes' | 'Nicho'`). */
+  category?: FragranceSpecialty | null;
   /** Estado operativo de la fragancia. */
   status: 'active' | 'paused' | 'sold-out' | 'draft';
   /** Descripción olfativa y narrativa de marketing. */

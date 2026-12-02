@@ -1,7 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { Product, OlfactiveFamily } from '../../types';
+import { Product, OlfactiveFamily, FragranceSpecialty } from '../../types';
 import { formatCOP, getProductImageUrl, resolveImageUrl, OFFICIAL_IMAGE_PRESETS } from '../../data/mockData';
-import { extractUniqueOlfactiveFamilies, getProductTotalStock, isProductCriticalStock } from '../../services/productCatalogService';
+import {
+  FRAGRANCE_SPECIALTIES,
+  extractUniqueOlfactiveFamilies,
+  getProductTotalStock,
+  isProductCriticalStock,
+  resolveProductSpecialty
+} from '../../services/productCatalogService';
 import { ProductImage } from '../common/ProductImage';
 import { Plus, Search, Edit2, Pause, Play, Trash2, X } from 'lucide-react';
 
@@ -49,6 +55,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
   const [formStock, setFormStock] = useState<number>(0);
   const [formThreshold, setFormThreshold] = useState<number>(3);
   const [formFamily, setFormFamily] = useState<OlfactiveFamily>('Oriental & Ámbar');
+  const [formCategory, setFormCategory] = useState<FragranceSpecialty>('Nicho');
   const [formDesc, setFormDesc] = useState('');
   const [formTop, setFormTop] = useState('');
   const [formHeart, setFormHeart] = useState('');
@@ -66,6 +73,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
     setFormStock(0);
     setFormThreshold(3);
     setFormFamily('Oriental & Ámbar');
+    setFormCategory('Nicho');
     setFormDesc('');
     setFormTop('');
     setFormHeart('');
@@ -85,6 +93,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
     setFormStock(p.stock ?? 0);
     setFormThreshold(p.threshold ?? 3);
     setFormFamily(p.family || 'Oriental & Ámbar');
+    setFormCategory(resolveProductSpecialty(p));
     setFormDesc(p.description || '');
     setFormTop(p.notesTop ? p.notesTop.join(', ') : '');
     setFormHeart(p.notesHeart ? p.notesHeart.join(', ') : '');
@@ -124,6 +133,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
       stock: parsedStock,
       threshold: parsedThreshold,
       family: formFamily,
+      category: formCategory,
       status: editingProduct ? editingProduct.status : 'active',
       description: formDesc.trim() ? formDesc.trim() : null,
       notesTop: formTop ? formTop.split(',').map((s) => s.trim()).filter(Boolean) : [],
@@ -304,7 +314,10 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                     </div>
                   </td>
                   <td style={{ padding: '14px', color: 'var(--color-text-secondary)' }}>
-                    {product.family}
+                    <div>{product.family}</div>
+                    <div style={{ fontSize: '10px', color: 'var(--color-gold-deep)', textTransform: 'uppercase', letterSpacing: '0.08em', marginTop: '2px' }}>
+                      {resolveProductSpecialty(product)}
+                    </div>
                   </td>
                   <td style={{ padding: '14px', fontWeight: 600, color: 'var(--color-gold)' }}>
                     {product.priceCOP && product.priceCOP > 0 ? (
@@ -568,8 +581,24 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                 </div>
               </div>
 
-              {/* Row 4: Family & Intensity */}
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '16px' }}>
+              {/* Row 4: Specialty, Family & Intensity */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.4fr 1fr', gap: '16px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                    Especialidad
+                  </label>
+                  <select
+                    value={formCategory}
+                    onChange={(e) => setFormCategory(e.target.value as FragranceSpecialty)}
+                    style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
+                  >
+                    {FRAGRANCE_SPECIALTIES.map((spec) => (
+                      <option key={spec} value={spec}>
+                        {spec}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
                     Familia Olfativa

@@ -9,6 +9,7 @@ import {
   PaymentStatus,
   SalesChannel,
   ProductVariantItem,
+  ShowroomOriginRect,
   getCartItemKey,
   isPricedVariant,
   isPurchasableVariant
@@ -68,6 +69,7 @@ import { scheduleStorefrontCacheWarmup } from './services/assetCacheService';
 import { readStorageJson, writeStorageJson } from './lib/storage';
 import {
   hasProductVariants,
+  parseFragranceSpecialty,
   resolveAvailableStock
 } from './services/productCatalogService';
 
@@ -126,6 +128,8 @@ function sanitizeProductFromStorage(raw: unknown): Product | null {
       ? Math.min(5, Math.round(p.intensity))
       : null;
 
+  const parsedCategory = parseFragranceSpecialty(p.category);
+
   return {
     id: p.id.trim(),
     name: p.name.trim(),
@@ -136,6 +140,7 @@ function sanitizeProductFromStorage(raw: unknown): Product | null {
     stock: safeStock,
     ...(safeThreshold !== undefined ? { threshold: safeThreshold } : {}),
     family: typeof p.family === 'string' && p.family.trim() ? p.family : 'Otras Familias',
+    ...(parsedCategory ? { category: parsedCategory } : {}),
     status:
       p.status === 'active' || p.status === 'paused' || p.status === 'sold-out' || p.status === 'draft'
         ? p.status
@@ -312,8 +317,19 @@ export const App: React.FC = () => {
   // UI state
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedOriginRect, setSelectedOriginRect] = useState<ShowroomOriginRect | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const handleOpenProductDetail = (product: Product, originRect?: ShowroomOriginRect | null) => {
+    setSelectedProduct(product);
+    setSelectedOriginRect(originRect ?? null);
+  };
+
+  const handleCloseProductDetail = () => {
+    setSelectedProduct(null);
+    setSelectedOriginRect(null);
+  };
 
   // Persist Data Changes safely
   useEffect(() => {
@@ -695,7 +711,8 @@ export const App: React.FC = () => {
           <StoreCollection
             products={products.filter((p) => p.status !== 'paused')}
             searchQuery={searchQuery}
-            onSelectProduct={setSelectedProduct}
+            activeProductId={selectedProduct?.id ?? null}
+            onSelectProduct={handleOpenProductDetail}
             onAddToCart={(product) => handleAddToCart(product, 1)}
           />
 
@@ -705,7 +722,8 @@ export const App: React.FC = () => {
           {/* Product Detail Modal */}
           <ProductDetailModal
             product={selectedProduct}
-            onClose={() => setSelectedProduct(null)}
+            originRect={selectedOriginRect}
+            onClose={handleCloseProductDetail}
             onAddToCart={handleAddToCart}
           />
 

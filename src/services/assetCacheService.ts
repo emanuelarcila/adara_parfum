@@ -12,7 +12,13 @@
  */
 
 import { Product } from '../types';
-import { OFFICIAL_PRODUCT_IMAGES, getProductImageUrl, resolveImageUrl } from '../data/mockData';
+import {
+  OFFICIAL_PRODUCT_IMAGES,
+  SHOWROOM_STONE_SHELL_IMAGE,
+  SHOWROOM_VAULT_IMAGES,
+  getProductImageUrl,
+  resolveImageUrl
+} from '../data/mockData';
 
 export const ASSET_CACHE_NAME = 'adara-parfum-media-v2';
 const LEGACY_CACHE_PREFIX = 'adara-parfum-media-';
@@ -43,11 +49,19 @@ export function collectStorefrontAssetUrls(products?: Product[]): string[] {
     }
   }
 
-  // 2. Imágenes oficiales del catálogo y portada de contingencia
+  // 2. Imágenes oficiales del catálogo, bóvedas curatoriales y portada de contingencia
   for (const rawUrl of Object.values(OFFICIAL_PRODUCT_IMAGES)) {
     const resolved = resolveImageUrl(rawUrl);
     if (resolved) urls.add(resolved);
   }
+
+  for (const vaultUrl of Object.values(SHOWROOM_VAULT_IMAGES)) {
+    const resolved = resolveImageUrl(vaultUrl);
+    if (resolved) urls.add(resolved);
+  }
+
+  const stoneShellUrl = resolveImageUrl(SHOWROOM_STONE_SHELL_IMAGE);
+  if (stoneShellUrl) urls.add(stoneShellUrl);
 
   const heroFallback = resolveImageUrl('/images/hero_adara.jpg');
   if (heroFallback) urls.add(heroFallback);

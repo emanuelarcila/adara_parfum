@@ -9,12 +9,23 @@
  * contenidos, evitando neones o saturaciones artificiales.
  */
 
-import { Product } from '../../../types';
+import { FragranceSpecialty, Product } from '../../../types';
 import {
   AdaptiveProfileId,
   GraphicComplexityLimits,
   TransitionComplexity
 } from '../../../engine/adaptive';
+import { SHOWROOM_VAULT_IMAGES, resolveImageUrl } from '../../../data/mockData';
+
+export interface ShowroomSpecialtyDescriptor {
+  id: FragranceSpecialty;
+  numeral: string;
+  eyebrow: string;
+  title: string;
+  tagline: string;
+  vaultImageUrl: string;
+  atmosphere: FragranceAtmosphereTokens;
+}
 
 export type FragranceToneId =
   | 'obsidian-gold'
@@ -74,36 +85,36 @@ export interface ShowroomVisualProfile {
 
 const OBSIDIAN_GOLD_ATMOSPHERE: FragranceAtmosphereTokens = {
   toneId: 'obsidian-gold',
-  spotlightRgb: '214, 184, 124',
-  ambientRgb: '198, 161, 91',
+  spotlightRgb: '226, 198, 146',
+  ambientRgb: '188, 148, 84',
   accentHex: '#c6a15b'
 };
 
 const AMBER_CHAMPAGNE_ATMOSPHERE: FragranceAtmosphereTokens = {
   toneId: 'amber-champagne',
-  spotlightRgb: '218, 174, 108',
-  ambientRgb: '182, 118, 48',
+  spotlightRgb: '232, 188, 126',
+  ambientRgb: '186, 118, 48',
   accentHex: '#d09b52'
 };
 
 const CRIMSON_VELVET_ATMOSPHERE: FragranceAtmosphereTokens = {
   toneId: 'crimson-velvet',
-  spotlightRgb: '204, 168, 152',
-  ambientRgb: '132, 62, 78',
-  accentHex: '#b88672'
+  spotlightRgb: '234, 202, 196',
+  ambientRgb: '164, 96, 114',
+  accentHex: '#c99890'
 };
 
 const SMOKED_COPPER_ATMOSPHERE: FragranceAtmosphereTokens = {
   toneId: 'smoked-copper',
-  spotlightRgb: '210, 170, 128',
+  spotlightRgb: '222, 182, 144',
   ambientRgb: '148, 86, 52',
   accentHex: '#ba8356'
 };
 
 const MINERAL_CEDAR_ATMOSPHERE: FragranceAtmosphereTokens = {
   toneId: 'mineral-cedar',
-  spotlightRgb: '220, 212, 196',
-  ambientRgb: '154, 146, 126',
+  spotlightRgb: '226, 220, 208',
+  ambientRgb: '148, 142, 128',
   accentHex: '#c6b99f'
 };
 
@@ -120,6 +131,39 @@ const OFFICIAL_ATMOSPHERE_BY_ID: Record<string, FragranceAtmosphereTokens> = {
     accentHex: '#c2a66e'
   }
 };
+
+/**
+ * Definición curatorial de las 3 bóvedas principales talladas en basalto negro.
+ */
+export const SHOWROOM_SPECIALTY_VAULTS: ReadonlyArray<ShowroomSpecialtyDescriptor> = [
+  {
+    id: 'Diseñador',
+    numeral: '01',
+    eyebrow: 'Alta Costura Contemporánea',
+    title: 'Diseñador',
+    tagline: 'Firmas icónicas, cortes precisos y estela refinada.',
+    vaultImageUrl: resolveImageUrl(SHOWROOM_VAULT_IMAGES.Diseñador),
+    atmosphere: MINERAL_CEDAR_ATMOSPHERE
+  },
+  {
+    id: 'Árabes',
+    numeral: '02',
+    eyebrow: 'Oriente & Oud Imperial',
+    title: 'Árabes',
+    tagline: 'Resinas profundas, oud ahumado y maceración opulenta.',
+    vaultImageUrl: resolveImageUrl(SHOWROOM_VAULT_IMAGES.Árabes),
+    atmosphere: AMBER_CHAMPAGNE_ATMOSPHERE
+  },
+  {
+    id: 'Nicho',
+    numeral: '03',
+    eyebrow: 'Perfumería de Autor',
+    title: 'Nicho',
+    tagline: 'Extractos de alta concentración y materias primas singulares.',
+    vaultImageUrl: resolveImageUrl(SHOWROOM_VAULT_IMAGES.Nicho),
+    atmosphere: CRIMSON_VELVET_ATMOSPHERE
+  }
+];
 
 function normalizeTokenText(raw: string | null | undefined): string {
   if (typeof raw !== 'string') return '';
@@ -259,11 +303,23 @@ export function resolveShowroomVisualProfile(
     maxRevealStaggerMs: allowCinematic ? 80 : 0,
     hoverZoomScale,
     ...transitions,
-    spotlightOpacityIdle: isBasic ? 0 : allowDepth ? 0.14 : 0.11,
-    spotlightOpacityHover: isBasic ? 0 : allowDepth ? 0.24 : 0.15,
-    ambientOpacityIdle: allowDepth ? 0.09 : 0,
-    ambientOpacityHover: allowDepth ? 0.15 : 0
+    spotlightOpacityIdle: isBasic ? 0 : allowDepth ? 0.22 : 0.14,
+    spotlightOpacityHover: isBasic ? 0 : allowDepth ? 0.36 : 0.2,
+    ambientOpacityIdle: allowDepth ? 0.14 : 0,
+    ambientOpacityHover: allowDepth ? 0.24 : 0
   };
+}
+
+/**
+ * Divide un título editorial en su tramo principal y su última palabra para acento itálico.
+ */
+export function splitEditorialAccentTitle(title: string): { leading: string; accent: string } {
+  const clean = typeof title === 'string' ? title.trim() : '';
+  if (!clean) return { leading: '', accent: '' };
+  const parts = clean.split(/\s+/);
+  if (parts.length === 1) return { leading: clean, accent: '' };
+  const accent = parts.pop() || '';
+  return { leading: parts.join(' '), accent };
 }
 
 /**

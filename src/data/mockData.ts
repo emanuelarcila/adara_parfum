@@ -11,6 +11,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 14,
     threshold: 5,
     family: 'Oriental & Ámbar',
+    category: 'Árabes',
     status: 'active',
     description:
       'Una silueta olfativa de presencia hipnótica. Oud de Assam envejecido en resina de benjuí, velado por humo de incienso somalí y un susurro de azafrán dorado sobre pizarra negra.',
@@ -31,6 +32,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 8,
     threshold: 4,
     family: 'Floral Oscuro',
+    category: 'Nicho',
     status: 'active',
     description:
       'La rosa despojada de inocencia. Pétalos de rosa de Damasco macerados en licor de cassis, pimienta de Sichuan y pachulí oscuro mineral sobre un lecho de terciopelo nocturno.',
@@ -51,6 +53,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 3, // Bajo stock para activar alerta en admin
     threshold: 5,
     family: 'Oriental & Ámbar',
+    category: 'Árabes',
     status: 'active',
     description:
       'El calor de un lingote incandescente. Ámbar fosilizado enriquecido con canela de Ceilán, miel oscura de castaño y un velo balsámico de ládano andaluz.',
@@ -71,6 +74,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 19,
     threshold: 6,
     family: 'Cuero & Humo',
+    category: 'Nicho',
     status: 'active',
     description:
       'Fuerza telúrica y magnetismo implacable. Cuero toscano curtido sobre brasas de enebro, envuelto en humo de vetiver de Haití y pimienta negra de Madagascar.',
@@ -91,6 +95,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 22,
     threshold: 5,
     family: 'Amaderada',
+    category: 'Diseñador',
     status: 'active',
     description:
       'Serenidad arquitectónica. Madera de sándalo australiano pulida como mármol blanco, matizada con cardamomo verde, leche de higo y almizcles blancos envolventes.',
@@ -111,6 +116,7 @@ export const INITIAL_PRODUCTS: Product[] = [
     stock: 1, // Bajo stock para alerta
     threshold: 4,
     family: 'Amaderada',
+    category: 'Diseñador',
     status: 'active',
     description:
       'La frescura austera de una noche de niebla. Raíces terrosas de vetiver con toronja amarga, hojas de violeta mojadas y resina de incienso frío.',
@@ -324,6 +330,17 @@ export const OFFICIAL_PRODUCT_IMAGES: Record<string, string> = {
   'adara-santal-blanc': '/images/santal_blanc.jpg',
   'adara-vetiver-nocturne': '/images/hero_adara.jpg'
 };
+
+/**
+ * Portales arquitectónicos en basalto negro para las 3 especialidades principales del Showroom.
+ */
+export const SHOWROOM_VAULT_IMAGES = {
+  Diseñador: '/images/niche_disenador.jpg',
+  Árabes: '/images/niche_arabes.jpg',
+  Nicho: '/images/niche_nicho.jpg'
+} as const;
+
+export const SHOWROOM_STONE_SHELL_IMAGE = '/images/niche_stone_shell.jpg';
 
 export const OFFICIAL_IMAGE_PRESETS: ReadonlyArray<{ label: string; path: string }> = [
   { label: 'Oud Royal', path: OFFICIAL_PRODUCT_IMAGES['adara-oud-royal'] },

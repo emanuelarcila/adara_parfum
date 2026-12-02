@@ -740,14 +740,26 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ==========================================================================
-   8. SHOWROOM ARQUITECTÓNICO DE BASALTO — BLOQUE A (CIMIENTOS Y TOKENS)
-   Clases dedicadas al museo de fragancias, aisladas del Hero y del Admin.
+   8. SHOWROOM ARQUITECTÓNICO DE BASALTO — TRES BÓVEDAS + SALA CURATORIAL
+   Empotrado fotorrealista sin haces triangulares artificiales.
    ========================================================================== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 :root {
-  --showroom-basalt-base: #0b0b0a;
-  --showroom-basalt-wall: #12110f;
-  --showroom-chamber-recess: #0e0d0c;
-  --showroom-bevel-border: rgba(56, 48, 36, 0.72);
+  --showroom-basalt-base: #060605;
+  --showroom-basalt-wall: #0b0b0a;
+  --showroom-chamber-recess: #080706;
+  --showroom-bevel-border: rgba(56, 48, 36, 0.56);
   --showroom-gold-hairline: rgba(198, 161, 91, 0.24);
 }
 
@@ -764,69 +776,514 @@ h1, h2, h3, h4, h5, h6 {
 
 .adara-showroom-stage {
   position: relative;
-  padding: clamp(5rem, 9vw, 8.5rem) var(--page-gutter);
+  padding: clamp(3.5rem, 6.5vw, 5.5rem) var(--page-gutter) clamp(4rem, 7vw, 6.25rem);
   background-color: var(--showroom-basalt-base);
   background-image:
-    radial-gradient(ellipse 85% 48% at 50% 0%, rgba(28, 25, 21, 0.9) 0%, rgba(13, 12, 11, 0.92) 55%, #0b0b0a 100%),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 0%, transparent 18%, transparent 82%, rgba(255, 255, 255, 0.015) 100%);
+    radial-gradient(ellipse 96% 58% at 50% 42%, rgba(16, 15, 13, 0.55) 0%, rgba(6, 6, 5, 0.94) 68%, #040403 100%);
   overflow: hidden;
-  border-top: 1px solid rgba(198, 161, 91, 0.1);
+  border-top: 1px solid rgba(198, 161, 91, 0.08);
 }
 
 .adara-showroom-stage-texture::before {
   content: '';
   position: absolute;
   inset: 0;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.85'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-  opacity: 0.028;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+  opacity: 0.036;
   pointer-events: none;
   z-index: 0;
 }
 
 .adara-showroom-stage-balanced {
-  background-image: linear-gradient(180deg, #12110f 0%, #0b0b0a 100%);
+  background-image: linear-gradient(180deg, #0b0a09 0%, #060605 72%, #050504 100%);
 }
 
 .adara-showroom-stage-basic {
-  background-color: var(--color-obsidian);
+  background-color: #060605;
   background-image: none;
 }
 
 .adara-showroom-inner {
   position: relative;
   z-index: 1;
-  max-width: 1440px;
+  max-width: 1320px;
   margin: 0 auto;
 }
 
-.adara-showroom-toolbar {
+.adara-showroom-cornice {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 18px;
-  padding: 16px 0;
-  border-top: 1px solid rgba(198, 161, 91, 0.16);
-  border-bottom: 1px solid rgba(56, 48, 36, 0.65);
-  margin-bottom: clamp(2.5rem, 5.5vw, 4.5rem);
+  gap: 14px;
+  margin-bottom: clamp(1.75rem, 3.2vw, 2.75rem);
 }
 
-.adara-showroom-toolbar-balanced {
-  background-color: transparent;
-  padding: 14px 0;
+.adara-showroom-cornice-note {
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8c857b;
 }
 
-.adara-showroom-toolbar-basic {
-  background-color: transparent;
-  padding: 14px 0;
-  border-color: var(--color-border);
+/* --------------------------------------------------------------------------
+   8.1 LAS 3 BÓVEDAS MONUMENTALES EMPOTRADAS (DISEÑADOR · ÁRABES · NICHO)
+   -------------------------------------------------------------------------- */
+.adara-showroom-vault-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1.25rem, 2.8vw, 2.5rem);
+  align-items: start;
+}
+
+.adara-showroom-vault {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  contain: layout style paint;
+}
+
+.adara-showroom-vault-trigger {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.adara-showroom-vault-recess {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background-color: #060605;
+  overflow: hidden;
+}
+
+.adara-showroom-vault-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+}
+
+.adara-showroom-niche-high .adara-showroom-vault-trigger:hover .adara-showroom-vault-photo,
+.adara-showroom-niche-high .adara-showroom-vault-trigger:focus-visible .adara-showroom-vault-photo,
+.adara-showroom-niche-balanced .adara-showroom-vault-trigger:hover .adara-showroom-vault-photo,
+.adara-showroom-niche-balanced .adara-showroom-vault-trigger:focus-visible .adara-showroom-vault-photo {
+  transform: scale(var(--niche-hover-scale, 1.03));
+}
+
+.adara-showroom-niche-basic .adara-showroom-vault-photo {
+  transform: none;
+  transition: none;
+}
+
+/* Fundido perimetral orgánico hacia el basalto del fondo (#060605) sin bordes de tarjeta */
+.adara-showroom-vault-feather {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(90deg, #060605 0%, rgba(6, 6, 5, 0.58) 7%, transparent 18%, transparent 82%, rgba(6, 6, 5, 0.58) 93%, #060605 100%),
+    linear-gradient(180deg, #060605 0%, rgba(6, 6, 5, 0.55) 7%, transparent 17%, transparent 83%, rgba(6, 6, 5, 0.68) 94%, #060605 100%);
+}
+
+.adara-showroom-niche-high .adara-showroom-vault-recess::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(var(--niche-ambient-rgb, 188, 148, 84), 0.14) 0%,
+    transparent 68%
+  );
+  transition: opacity 0.45s var(--ease-cinematic);
+}
+
+.adara-showroom-niche-high .adara-showroom-vault-trigger:hover .adara-showroom-vault-recess::after,
+.adara-showroom-niche-high .adara-showroom-vault-trigger:focus-visible .adara-showroom-vault-recess::after {
+  opacity: 1;
+}
+
+.adara-showroom-vault-caption {
+  padding: 16px 6px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.adara-showroom-vault-eyebrow {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+}
+
+.adara-showroom-vault-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+  font-weight: 400;
+  line-height: 1.04;
+  color: var(--color-ivory);
+  margin: 0;
+}
+
+.adara-showroom-niche-high .adara-showroom-vault-trigger:hover .adara-showroom-vault-title,
+.adara-showroom-niche-high .adara-showroom-vault-trigger:focus-visible .adara-showroom-vault-title {
+  color: var(--color-gold-light);
+}
+
+.adara-showroom-vault-tagline {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+  margin: 2px 0 6px;
+}
+
+.adara-showroom-vault-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(56, 48, 36, 0.6);
+  font-size: 10.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9a9389;
+}
+
+.adara-showroom-vault-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-gold);
+  font-weight: 600;
+}
+
+.adara-showroom-vault-trigger:hover .adara-showroom-vault-cta,
+.adara-showroom-vault-trigger:focus-visible .adara-showroom-vault-cta {
+  color: var(--color-gold-light);
+}
+
+/* --------------------------------------------------------------------------
+   8.2 SALA ABIERTA EN LA MISMA PÁGINA AL HACER CLIC EN UNA ESPECIALIDAD
+   -------------------------------------------------------------------------- */
+.adara-showroom-hall-nav {
+  display: flex;
+  align-items: center;
+  gap: 14px clamp(16px, 2.5vw, 28px);
+  flex-wrap: wrap;
+}
+
+.adara-showroom-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: rgba(14, 14, 12, 0.9);
+  border: 1px solid rgba(198, 161, 91, 0.35);
+  border-radius: 1px;
+  color: var(--color-ivory);
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.adara-showroom-back-btn:hover,
+.adara-showroom-back-btn:focus-visible {
+  border-color: var(--color-gold);
+  color: var(--color-gold-light);
+}
+
+.adara-showroom-specialty-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+}
+
+.adara-showroom-specialty-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid transparent;
+  min-height: 44px;
+  padding: 6px 2px;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 500;
+  color: #9a9389;
+  cursor: pointer;
+}
+
+.adara-showroom-specialty-tab[aria-selected='true'] {
+  color: var(--color-gold);
+  font-weight: 600;
+  border-bottom-color: var(--color-gold);
+}
+
+.adara-showroom-grid.adara-showroom-hall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 360px));
+  justify-content: center;
+  gap: clamp(1.5rem, 2.8vw, 2.5rem);
+  align-items: start;
+}
+
+.adara-showroom-niche {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  contain: layout style paint;
+}
+
+.adara-showroom-second-plane {
+  opacity: 0.14 !important;
+  transform: scale(0.965);
+  pointer-events: none;
+  transition: opacity 0.42s var(--ease-cinematic), transform 0.48s var(--ease-cinematic), filter 0.42s ease;
+}
+
+.adara-showroom-stage-texture .adara-showroom-second-plane {
+  filter: blur(4px);
+}
+
+.adara-showroom-stage-basic .adara-showroom-second-plane {
+  transform: none;
+  filter: none;
+  transition: none;
+}
+
+.adara-showroom-niche-trigger {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  text-align: center;
+  color: inherit;
+  cursor: pointer;
+}
+
+.adara-showroom-basalt-cavity {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  background-color: #060605;
+  overflow: hidden;
+}
+
+.adara-showroom-stone-shell {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+  pointer-events: none;
+}
+
+/* Cavidad interna exacta alineada sobre la repisa de piedra tallada */
+.adara-showroom-specimen-socket {
+  position: absolute;
+  top: 16%;
+  left: 26%;
+  width: 48%;
+  height: 68%;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.adara-showroom-shelf-shadow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: -2%;
+  height: 14%;
+  pointer-events: none;
+  z-index: 1;
+  background: radial-gradient(
+    ellipse 72% 70% at 50% 60%,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.48) 55%,
+    transparent 100%
+  );
+}
+
+.adara-showroom-bottle-vessel {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  overflow: visible;
+}
+
+.adara-showroom-bottle-feather {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 6, 5, 0.56) 0%, transparent 18%, transparent 82%, rgba(6, 6, 5, 0.52) 100%),
+    linear-gradient(90deg, rgba(6, 6, 5, 0.65) 0%, transparent 18%, transparent 82%, rgba(6, 6, 5, 0.65) 100%);
+}
+
+/* Salida gradual hacia el frente cuando el nicho empotrado se abre en cámara de detalle */
+.adara-showroom-bottle-vessel.is-emerged {
+  transform: translate3d(0, -6px, 0) scale(1.07);
+  filter: brightness(1.04) drop-shadow(0 28px 42px rgba(0, 0, 0, 0.96));
+}
+
+.adara-showroom-modal-basic .adara-showroom-bottle-vessel.is-emerged {
+  transform: none;
+  filter: none;
+}
+
+/* Baño tonal ambiental suave detrás de la cavidad de piedra (sin conos geométricos) */
+.adara-showroom-aura {
+  position: absolute;
+  inset: 14% 22%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 78% 72% at 50% 48%,
+    rgba(var(--niche-ambient-rgb, 188, 148, 84), var(--niche-ambient-alpha, 0.14)) 0%,
+    transparent 74%
+  );
+  z-index: 2;
+}
+
+.adara-showroom-niche-high .adara-showroom-niche-trigger:hover .adara-showroom-aura,
+.adara-showroom-niche-high .adara-showroom-niche-trigger:focus-visible .adara-showroom-aura {
+  background: radial-gradient(
+    ellipse 86% 78% at 50% 48%,
+    rgba(var(--niche-ambient-rgb, 188, 148, 84), var(--niche-ambient-alpha-hover, 0.24)) 0%,
+    transparent 76%
+  );
+}
+
+.adara-showroom-specimen-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 48%;
+  display: block;
+  -webkit-mask-image: radial-gradient(ellipse 92% 94% at 50% 53%, #000 56%, transparent 98%);
+  mask-image: radial-gradient(ellipse 92% 94% at 50% 53%, #000 56%, transparent 98%);
+}
+
+.adara-showroom-niche-high .adara-showroom-niche-trigger:hover .adara-showroom-bottle-vessel,
+.adara-showroom-niche-high .adara-showroom-niche-trigger:focus-visible .adara-showroom-bottle-vessel,
+.adara-showroom-niche-balanced .adara-showroom-niche-trigger:hover .adara-showroom-bottle-vessel,
+.adara-showroom-niche-balanced .adara-showroom-niche-trigger:focus-visible .adara-showroom-bottle-vessel {
+  transform: scale(var(--niche-hover-scale, 1.03));
+}
+
+.adara-showroom-niche-basic .adara-showroom-bottle-vessel {
+  transform: none;
+  transition: none;
+}
+
+/* Viñeta arquitectónica perimetral */
+.adara-showroom-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(6, 6, 5, 0.72) 0%, transparent 18%, transparent 82%, rgba(6, 6, 5, 0.72) 100%),
+    linear-gradient(180deg, rgba(6, 6, 5, 0.45) 0%, transparent 20%, transparent 80%, rgba(4, 4, 3, 0.78) 100%);
+  z-index: 1;
+}
+
+/* Reflejo especular sobre el piso de basalto pulido bajo cada nicho */
+.adara-showroom-floor-reflection {
+  width: 100%;
+  height: 26px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 64% 96% at 50% 0%,
+    rgba(var(--niche-spotlight-rgb, 226, 198, 146), 0.14) 0%,
+    rgba(var(--niche-ambient-rgb, 188, 148, 84), 0.04) 54%,
+    transparent 100%
+  );
+  border-top: 1px solid rgba(var(--niche-spotlight-rgb, 226, 198, 146), 0.18);
+}
+
+.adara-showroom-caption {
+  padding: 12px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.adara-showroom-caption-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, 1.5vw, 1.35rem);
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--color-ivory);
+  margin: 0;
+}
+
+.adara-showroom-niche-high .adara-showroom-niche-trigger:hover .adara-showroom-caption-title,
+.adara-showroom-niche-high .adara-showroom-niche-trigger:focus-visible .adara-showroom-caption-title {
+  color: var(--color-gold-light);
+}
+
+.adara-showroom-caption-meta {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #9a9389;
+  margin: 0;
+}
+
+/* Zócalo inferior monumental sobre el piso de basalto */
+.adara-showroom-plinth-bar {
+  margin-top: clamp(2rem, 4vw, 3.25rem);
+  padding-top: clamp(1.35rem, 2.6vw, 2rem);
+  border-top: 1px solid rgba(56, 48, 36, 0.55);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+
+.adara-showroom-plinth-hint {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #8c857b;
 }
 
 .adara-showroom-filter-list {
   display: flex;
   align-items: center;
-  gap: 6px clamp(14px, 2vw, 24px);
+  gap: 4px clamp(14px, 2vw, 24px);
   flex-wrap: wrap;
 }
 
@@ -835,8 +1292,8 @@ h1, h2, h3, h4, h5, h6 {
   border: none;
   border-bottom: 1px solid transparent;
   min-height: 44px;
-  padding: 8px 4px;
-  font-size: 11px;
+  padding: 8px 2px;
+  font-size: 10.5px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-weight: 500;
@@ -850,358 +1307,53 @@ h1, h2, h3, h4, h5, h6 {
   border-bottom-color: var(--color-gold);
 }
 
-.adara-showroom-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(2.25rem, 3.6vw, 4rem);
-  align-items: start;
-}
-
-.adara-showroom-niche {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  contain: layout style paint;
-}
-
-.adara-showroom-chamber {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  background-color: var(--showroom-chamber-recess);
-  border: 1px solid var(--showroom-bevel-border);
-  border-radius: 2px;
-  overflow: hidden;
-  box-shadow:
-    inset 0 0 42px rgba(0, 0, 0, 0.88),
-    inset 0 1px 0 rgba(198, 161, 91, 0.16),
-    0 24px 48px -26px rgba(0, 0, 0, 0.85);
-}
-
-.adara-showroom-niche-high .adara-showroom-chamber:hover,
-.adara-showroom-niche-high .adara-showroom-chamber:focus-within {
-  border-color: rgba(198, 161, 91, 0.42);
-  box-shadow:
-    inset 0 0 36px rgba(0, 0, 0, 0.82),
-    inset 0 1px 0 rgba(198, 161, 91, 0.3),
-    0 26px 52px -24px rgba(0, 0, 0, 0.92);
-}
-
-.adara-showroom-niche-balanced .adara-showroom-chamber {
-  box-shadow:
-    inset 0 0 24px rgba(0, 0, 0, 0.72),
-    0 12px 24px -16px rgba(0, 0, 0, 0.7);
-}
-
-.adara-showroom-niche-balanced .adara-showroom-chamber:hover,
-.adara-showroom-niche-balanced .adara-showroom-chamber:focus-within {
-  border-color: rgba(198, 161, 91, 0.34);
-}
-
-.adara-showroom-niche-basic .adara-showroom-chamber {
-  background-color: #11110f;
-  border-color: var(--color-border);
-  box-shadow: none;
-}
-
-.adara-showroom-spotlight {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 72% 48% at 50% 0%,
-    rgba(var(--niche-spotlight-rgb, 214, 184, 124), var(--niche-spotlight-alpha, 0.14)) 0%,
-    transparent 74%
-  );
-  transition: opacity 0.4s ease;
-  z-index: 2;
-}
-
-.adara-showroom-niche-high .adara-showroom-chamber:hover .adara-showroom-spotlight,
-.adara-showroom-niche-high .adara-showroom-chamber:focus-within .adara-showroom-spotlight {
-  background: radial-gradient(
-    ellipse 76% 52% at 50% 0%,
-    rgba(var(--niche-spotlight-rgb, 214, 184, 124), var(--niche-spotlight-alpha-hover, 0.24)) 0%,
-    transparent 76%
-  );
-}
-
-.adara-showroom-aura {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at 50% 56%,
-    rgba(var(--niche-ambient-rgb, 198, 161, 91), var(--niche-ambient-alpha, 0.09)) 0%,
-    transparent 64%
-  );
-  z-index: 2;
-}
-
-.adara-showroom-specimen {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  overflow: hidden;
-  background-color: #11100e;
-}
-
-.adara-showroom-specimen-image {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.adara-showroom-niche-high .adara-showroom-chamber:hover .adara-showroom-specimen-image,
-.adara-showroom-niche-high .adara-showroom-chamber:focus-within .adara-showroom-specimen-image,
-.adara-showroom-niche-balanced .adara-showroom-chamber:hover .adara-showroom-specimen-image,
-.adara-showroom-niche-balanced .adara-showroom-chamber:focus-within .adara-showroom-specimen-image {
-  transform: scale(var(--niche-hover-scale, 1.03));
-}
-
-.adara-showroom-niche-basic .adara-showroom-specimen-image {
-  transform: none;
-  transition: none;
-}
-
-.adara-showroom-vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(11, 11, 10, 0.36) 0%, transparent 24%, transparent 62%, rgba(11, 11, 10, 0.94) 100%),
-    linear-gradient(90deg, rgba(11, 11, 10, 0.34) 0%, transparent 18%, transparent 82%, rgba(11, 11, 10, 0.34) 100%);
-  z-index: 1;
-}
-
-.adara-showroom-pedestal {
-  position: relative;
-  height: 1px;
-  width: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(198, 161, 91, 0.36) 25%,
-    rgba(230, 203, 149, 0.62) 50%,
-    rgba(198, 161, 91, 0.36) 75%,
-    transparent 100%
-  );
-  z-index: 3;
-}
-
-.adara-showroom-reflection {
-  height: 22px;
-  background: linear-gradient(
-    180deg,
-    rgba(var(--niche-spotlight-rgb, 198, 161, 91), 0.1) 0%,
-    rgba(198, 161, 91, 0.025) 45%,
-    transparent 100%
-  );
-  pointer-events: none;
-}
-
-.adara-showroom-placard {
-  padding: 18px 4px 6px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.adara-showroom-specimen-trigger {
-  display: block;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-  color: inherit;
-}
-
-.adara-showroom-title-btn {
-  display: inline-block;
-  width: 100%;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: transparent;
-  text-align: left;
-  font-family: var(--font-display);
-  font-size: clamp(1.15rem, 2vw, 1.58rem);
-  font-weight: 400;
-  line-height: 1.12;
-  letter-spacing: -0.015em;
-  color: var(--color-ivory);
-  cursor: pointer;
-}
-
-.adara-showroom-niche-high .adara-showroom-chamber:hover ~ .adara-showroom-placard .adara-showroom-title-btn,
-.adara-showroom-title-btn:hover {
-  color: var(--color-gold);
-}
-
-.adara-showroom-niche-basic .adara-showroom-title-btn:hover {
-  color: var(--color-ivory);
-}
-
-.adara-showroom-placard-footer {
-  margin-top: 6px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(56, 48, 36, 0.55);
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.adara-showroom-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.adara-showroom-btn-explore {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 0 12px;
-  border-radius: 2px;
-  border: 1px solid rgba(198, 161, 91, 0.34);
-  background: transparent;
-  color: var(--color-ivory);
-  font-family: var(--font-ui);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.adara-showroom-niche-high .adara-showroom-btn-explore:hover,
-.adara-showroom-niche-balanced .adara-showroom-btn-explore:hover {
-  border-color: var(--color-gold);
-  color: var(--color-gold);
-}
-
-.adara-showroom-btn-acquire {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 14px;
-  border-radius: 2px;
-  border: 1px solid var(--color-gold);
-  background-color: var(--color-gold);
-  color: var(--color-obsidian);
-  font-family: var(--font-ui);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.adara-showroom-niche-high .adara-showroom-btn-acquire:hover,
-.adara-showroom-niche-balanced .adara-showroom-btn-acquire:hover {
-  background-color: var(--color-gold-light);
-  border-color: var(--color-gold-light);
-}
-
 .adara-showroom-reveal {
   animation: adaraShowroomReveal 0.65s var(--ease-cinematic) both;
 }
 
-@media (max-width: 899px) {
-  .adara-showroom-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: clamp(1.25rem, 3vw, 2.25rem);
+@media (max-width: 819px) {
+  .adara-showroom-vault-grid {
+    grid-template-columns: minmax(0, 440px);
+    justify-content: center;
+    gap: 34px;
   }
 }
 
-@media (max-width: 599px) {
+@media (max-width: 639px) {
   .adara-showroom-stage {
-    padding-left: clamp(0.875rem, 3.8vw, 1.5rem);
-    padding-right: clamp(0.875rem, 3.8vw, 1.5rem);
+    padding-left: 16px;
+    padding-right: 16px;
   }
-  .adara-showroom-toolbar {
-    gap: 12px;
-    padding: 12px 0;
+  .adara-showroom-grid.adara-showroom-hall-grid {
+    grid-template-columns: minmax(0, 400px);
+    justify-content: center;
+    gap: 28px;
+  }
+  .adara-showroom-floor-reflection {
+    height: 18px;
+  }
+  .adara-showroom-caption {
+    padding: 10px 2px 2px;
+  }
+  .adara-showroom-caption-title {
+    font-size: clamp(0.95rem, 3.8vw, 1.15rem);
+  }
+  .adara-showroom-caption-meta {
+    font-size: 10px;
   }
   .adara-showroom-filter-list {
-    gap: 2px 14px;
+    gap: 2px 12px;
   }
   .adara-showroom-filter-tab {
-    font-size: 10px;
+    font-size: 9.5px;
     letter-spacing: 0.1em;
-    padding: 6px 2px;
-  }
-  .adara-showroom-chamber-topbar {
-    top: 8px !important;
-    left: 8px !important;
-    right: 8px !important;
-    gap: 4px !important;
-  }
-  .adara-showroom-family-tag {
-    font-size: 7px !important;
-    letter-spacing: 0.06em !important;
-    padding: 2px 5px !important;
-    max-width: 78% !important;
-  }
-  .adara-showroom-intensity {
-    padding: 3px 4px !important;
-    gap: 2px !important;
-  }
-  .adara-showroom-intensity > span {
-    width: 3px !important;
-    height: 3px !important;
-  }
-  .adara-showroom-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
-  .adara-showroom-placard {
-    padding: 12px 2px 4px;
-    gap: 5px;
-  }
-  .adara-showroom-placard-footer {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-    padding-top: 10px;
-  }
-  .adara-showroom-actions {
-    width: 100%;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-  .adara-showroom-btn-explore {
-    flex: 1 1 0%;
-    padding: 0 6px;
-    font-size: 9px;
-    letter-spacing: 0.08em;
-    white-space: nowrap;
-  }
-  .adara-showroom-btn-acquire {
-    padding: 0 9px;
-    font-size: 9px;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
   }
 }
 
 @media (max-width: 359px) {
-  .adara-showroom-grid {
+  .adara-showroom-grid.adara-showroom-hall-grid {
     grid-template-columns: 1fr;
-    gap: 1.75rem;
+    gap: 20px;
   }
 }
 
@@ -1209,9 +1361,295 @@ h1, h2, h3, h4, h5, h6 {
   .adara-showroom-reveal {
     animation: none !important;
   }
+  .adara-showroom-vault-photo,
+  .adara-showroom-bottle-vessel,
   .adara-showroom-specimen-image,
-  .adara-showroom-spotlight {
+  .adara-showroom-second-plane {
     transition: none !important;
     transform: none !important;
+    filter: none !important;
+  }
+}
+
+/* ==========================================================================
+   9. CÁMARA DE DETALLE INMERSIVA — EMPOTRADO EXPANDIDO + SEGUNDO PLANO + A11Y
+   ========================================================================== */
+.adara-showroom-detail-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  background-color: rgba(6, 6, 5, 0.84);
+}
+
+.adara-showroom-detail-scrim.is-blur {
+  background-color: rgba(6, 6, 5, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.adara-showroom-detail-scrim.is-balanced {
+  background-color: rgba(6, 6, 5, 0.92);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.adara-showroom-detail-scrim.is-basic {
+  background-color: #060605;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.adara-showroom-detail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: transparent;
+  outline: none;
+}
+
+.adara-showroom-detail-overlay.is-basic {
+  background-color: #060605;
+}
+
+.adara-showroom-detail-dialog {
+  position: relative;
+  width: 100%;
+  min-height: 100%;
+  background: transparent;
+  outline: none;
+}
+
+.adara-showroom-modal-basic.adara-showroom-detail-dialog {
+  background-color: #060605;
+}
+
+.adara-showroom-detail-close {
+  position: fixed;
+  top: 22px;
+  left: var(--page-gutter);
+  z-index: 40;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 2px;
+  background: rgba(11, 11, 10, 0.78);
+  border: 1px solid rgba(56, 48, 36, 0.8);
+  color: var(--color-ivory);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.adara-showroom-modal-high .adara-showroom-detail-close:hover,
+.adara-showroom-modal-balanced .adara-showroom-detail-close:hover {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+}
+
+.adara-showroom-modal-basic .adara-showroom-detail-close {
+  background: #0b0b0a;
+}
+
+.adara-showroom-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.92fr) minmax(420px, 1.08fr);
+  min-height: 100vh;
+  width: 100%;
+}
+
+.adara-showroom-detail-ledger {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 88px var(--page-gutter) 48px;
+  background: linear-gradient(90deg, rgba(6, 6, 5, 0.94) 0%, rgba(6, 6, 5, 0.86) 82%, transparent 100%);
+  position: relative;
+  z-index: 2;
+}
+
+.adara-showroom-detail-ledger-inner {
+  width: 100%;
+  max-width: 500px;
+}
+
+.adara-showroom-detail-specs {
+  border-top: 1px solid rgba(56, 48, 36, 0.65);
+  margin: 22px 0 24px;
+}
+
+.adara-showroom-detail-spec-row {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(56, 48, 36, 0.45);
+  font-size: 12.5px;
+  align-items: baseline;
+}
+
+.adara-showroom-detail-stage {
+  position: relative;
+  min-height: 100vh;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  padding: 40px clamp(1rem, 4vw, 4rem);
+}
+
+.adara-showroom-detail-alcove {
+  position: relative;
+  width: min(100%, 500px);
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  background-color: transparent;
+  transform-origin: center center;
+  -webkit-mask-image: radial-gradient(ellipse 94% 95% at 50% 50%, #000 66%, rgba(0, 0, 0, 0.72) 84%, transparent 100%);
+  mask-image: radial-gradient(ellipse 94% 95% at 50% 50%, #000 66%, rgba(0, 0, 0, 0.72) 84%, transparent 100%);
+}
+
+.adara-showroom-modal-basic .adara-showroom-detail-ledger {
+  background: #060605;
+}
+
+.adara-showroom-modal-basic .adara-showroom-detail-alcove {
+  background-color: #060605;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+.adara-showroom-detail-wash {
+  position: absolute;
+  inset: 14% 22%;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    radial-gradient(
+      ellipse 78% 72% at 50% 45%,
+      rgba(var(--niche-ambient-rgb, 188, 148, 84), calc(var(--niche-ambient-alpha, 0.14) * 2.1)) 0%,
+      rgba(var(--niche-ambient-rgb, 188, 148, 84), calc(var(--niche-ambient-alpha, 0.14) * 0.75)) 48%,
+      transparent 76%
+    );
+}
+
+.adara-showroom-variant-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px;
+  padding: 10px 8px;
+  border-radius: 1px;
+  cursor: pointer;
+}
+
+.adara-showroom-detail-action-bar {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(56, 48, 36, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.adara-showroom-detail-action-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+@media (max-width: 899px) {
+  .adara-showroom-detail-grid {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .adara-showroom-detail-stage {
+    order: 1;
+    min-height: auto;
+    height: auto;
+    padding: 64px 16px 6px;
+  }
+  .adara-showroom-detail-alcove {
+    width: min(100%, 330px);
+    min-height: auto;
+    height: auto;
+    max-width: 330px;
+    aspect-ratio: 3 / 4;
+  }
+  .adara-showroom-detail-ledger {
+    order: 2;
+    padding: 18px 18px 0;
+    background: linear-gradient(180deg, rgba(6, 6, 5, 0.94) 0%, #060605 22%);
+  }
+  .adara-showroom-detail-ledger-inner {
+    max-width: 100%;
+  }
+  .adara-showroom-detail-close {
+    top: 14px;
+    left: auto;
+    right: 14px;
+    padding: 0 12px;
+  }
+  .adara-showroom-detail-action-bar {
+    position: sticky;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 35;
+    margin: 22px -18px 0;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px));
+    background: rgba(10, 10, 9, 0.94);
+    border-top: 1px solid rgba(198, 161, 91, 0.3);
+  }
+  .adara-showroom-detail-action-controls {
+    width: 100%;
+    flex: 0 0 auto;
+    justify-content: space-between;
+  }
+  .adara-showroom-detail-action-controls .modal-action-btn {
+    flex: 1 1 auto;
+    white-space: nowrap;
+  }
+  .adara-showroom-modal-high .adara-showroom-detail-action-bar {
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .adara-showroom-modal-balanced .adara-showroom-detail-action-bar {
+    background: #0d0d0b;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.5);
+  }
+  .adara-showroom-modal-basic .adara-showroom-detail-action-bar {
+    background: #080807;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    border-top-color: var(--color-border);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adara-showroom-bottle-vessel.is-emerged {
+    transform: none !important;
+    filter: none !important;
   }
 }

@@ -1,13 +1,13 @@
-import React from 'react';
-import { Plus } from 'lucide-react';
-import { Product } from '../../../types';
+import React, { useRef } from 'react';
+import { Product, ShowroomOriginRect } from '../../../types';
 import { getProductCommercialSummary } from '../../../services/productCatalogService';
-import { ProductImage } from '../../common/ProductImage';
 import {
   buildShowroomLightingVariables,
   FragranceAtmosphereTokens,
-  ShowroomVisualProfile
+  ShowroomVisualProfile,
+  splitEditorialAccentTitle
 } from './showroomAtmosphere';
+import { ShowroomBasaltCavity } from './ShowroomBasaltCavity';
 
 export type ProductCommercialSummary = ReturnType<typeof getProductCommercialSummary>;
 
@@ -18,17 +18,19 @@ interface ShowroomNicheProps {
   visual: ShowroomVisualProfile;
   revealDelayMs: number;
   shouldAnimateReveal: boolean;
-  onInspect: (product: Product) => void;
-  onAcquireDirect: (product: Product) => void;
+  /** True cuando otro perfume está abierto y esta tarjeta retrocede a segundo plano. */
+  isDimmedBackground?: boolean;
+  onInspect: (product: Product, originRect?: ShowroomOriginRect | null) => void;
 }
 
 /**
- * Nicho arquitectónico individual para exhibir una fragancia de ADARA PARFUM.
+ * Nicho arquitectónico empotrado en basalto para exhibir una fragancia individual
+ * dentro de la sala abierta de una especialidad.
  *
  * @remarks
- * Presenta cada creación dentro de una cámara vertical de basalto oscuro con luz
- * cenital individual, halo sutil acorde a su familia olfativa, pedestal metálico y
- * placa museográfica tipográfica, adaptando sus capas gráficas al perfil AAEE vigente.
+ * Comparte la arquitectura {@link ShowroomBasaltCavity} con el escenario de detalle,
+ * captura sus coordenadas al pulsar para expandir el empotrado mediante FLIP y retrocede
+ * suavemente al segundo plano cuando otro frasco está abierto.
  */
 export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
   product,
@@ -37,27 +39,37 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
   visual,
   revealDelayMs,
   shouldAnimateReveal,
-  onInspect,
-  onAcquireDirect
+  isDimmedBackground = false,
+  onInspect
 }) => {
-  const { hasVariants, isPriced, isAvailable, canPurchase, priceDisplay } = summary;
-  const isBasic = !visual.desktopPassthrough && visual.sourceProfile === 'BASIC';
-
+  const cavityRef = useRef<HTMLDivElement | null>(null);
+  const { isPriced, isAvailable, priceDisplay } = summary;
   const lightingVars = buildShowroomLightingVariables(atmosphere, visual);
-  const volumeLabel = hasVariants
-    ? product.variants!.map((v) => v.volume).join(' · ')
-    : product.volume;
+  const { leading, accent } = splitEditorialAccentTitle(product.name);
 
-  const badgeSurface = isBasic ? '#0b0b0a' : 'rgba(11, 11, 10, 0.84)';
-  const soldOutSurface = isBasic ? '#171714' : 'rgba(23, 23, 20, 0.92)';
+  const metaLine = !isAvailable ? `${priceDisplay} · Agotado` : priceDisplay;
+  const accessibleLabel = `Explorar ${product.name}${
+    product.family ? `, familia ${product.family}` : ''
+  }, ${metaLine}`;
 
-  const handleInspect = () => onInspect(product);
+  const handleActivate = () => {
+    const rect = cavityRef.current?.getBoundingClientRect();
+    const originRect: ShowroomOriginRect | null = rect
+      ? {
+          top: rect.top,
+          left: rect.left,
+          width: rect.width,
+          height: rect.height
+        }
+      : null;
+    onInspect(product, originRect);
+  };
 
   return (
     <article
       className={`adara-showroom-niche ${visual.nicheModifierClassName}${
         shouldAnimateReveal ? ' adara-showroom-reveal' : ''
-      }`}
+      }${isDimmedBackground ? ' adara-showroom-second-plane' : ''}`}
       style={{
         ...(lightingVars as React.CSSProperties),
         ...(shouldAnimateReveal && revealDelayMs > 0
@@ -65,261 +77,47 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
           : undefined)
       }}
     >
-      {/* Cámara arquitectónica empotrada con iluminación cenital y pedestal */}
-      <div
-        className="adara-showroom-chamber"
-        style={{
-          transition: visual.nicheTransition
-        }}
+      <button
+        type="button"
+        onClick={handleActivate}
+        className="adara-showroom-niche-trigger"
+        data-cursor="EXHIBIR"
+        aria-label={accessibleLabel}
       >
-        {/* Capas de luz ambiental condicionadas por AAEE */}
-        {visual.useFragranceAmbientAura && (
-          <div className="adara-showroom-aura" aria-hidden="true" />
-        )}
-        {visual.useCenitalSpotlight && (
-          <div className="adara-showroom-spotlight" aria-hidden="true" />
-        )}
+        <ShowroomBasaltCavity
+          product={product}
+          visual={visual}
+          variant="gallery"
+          fallbackSize="card"
+          cavityRef={cavityRef}
+        />
 
-        {/* Etiqueta superior discreta de familia e intensidad/disponibilidad */}
-        <div
-          className="adara-showroom-chamber-topbar"
-          style={{
-            position: 'absolute',
-            top: '12px',
-            left: '12px',
-            right: '12px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: '6px',
-            zIndex: 4,
-            pointerEvents: 'none'
-          }}
-        >
-          {product.family ? (
-            <span
-              className="adara-showroom-family-tag"
-              style={{
-                padding: '3px 8px',
-                backgroundColor: badgeSurface,
-                border: '1px solid rgba(198, 161, 91, 0.2)',
-                borderRadius: '2px',
-                fontSize: '8.5px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.11em',
-                color: 'var(--color-gold)',
-                fontWeight: 600,
-                maxWidth: '74%',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                whiteSpace: 'nowrap'
-              }}
-            >
-              {product.family}
-            </span>
-          ) : (
-            <span />
-          )}
-
-          {!isAvailable ? (
-            <span
-              style={{
-                padding: '3px 7px',
-                backgroundColor: soldOutSurface,
-                border: '1px solid rgba(255, 255, 255, 0.16)',
-                borderRadius: '2px',
-                fontSize: '8.5px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.1em',
-                color: 'var(--color-text-secondary)',
-                fontWeight: 600
-              }}
-            >
-              Agotado
-            </span>
-          ) : typeof product.intensity === 'number' && product.intensity > 0 ? (
-            <span
-              className="adara-showroom-intensity"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '3px',
-                padding: '4px 6px',
-                backgroundColor: badgeSurface,
-                borderRadius: '2px'
-              }}
-              aria-label={`Intensidad ${product.intensity} de 5`}
-              title={`Intensidad: ${product.intensity}/5`}
-            >
-              {[1, 2, 3, 4, 5].map((lvl) => (
-                <span
-                  key={lvl}
-                  aria-hidden="true"
-                  style={{
-                    width: '4px',
-                    height: '4px',
-                    borderRadius: '50%',
-                    backgroundColor:
-                      lvl <= (product.intensity || 0) ? 'var(--color-gold)' : 'var(--color-border)'
-                  }}
-                />
-              ))}
-            </span>
-          ) : null}
-        </div>
-
-        {/* Disparador principal accesible que envuelve la pieza fotográfica */}
-        <button
-          type="button"
-          onClick={handleInspect}
-          className="adara-showroom-specimen-trigger"
-          data-cursor="EXHIBIR"
-          aria-label={`Explorar ${product.name}`}
-        >
-          <div className="adara-showroom-specimen">
-            <ProductImage
-              product={product}
-              loading="eager"
-              imgClassName="adara-showroom-specimen-image"
-              fallbackSize="card"
-              imgStyle={{
-                transition: visual.imageTransition,
-                willChange: visual.useScrollReveal ? 'transform' : 'auto'
-              }}
-            />
-            <div className="adara-showroom-vignette" aria-hidden="true" />
-
-            {volumeLabel && (
-              <span
-                style={{
-                  position: 'absolute',
-                  bottom: '12px',
-                  left: '14px',
-                  right: '14px',
-                  zIndex: 3,
-                  fontSize: '9.5px',
-                  letterSpacing: '0.14em',
-                  color: 'var(--color-text-secondary)',
-                  textTransform: 'uppercase',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis'
-                }}
-              >
-                {volumeLabel}
-              </span>
-            )}
-          </div>
-        </button>
-
-        {/* Repisa horizontal y reflejo controlado del pedestal */}
-        <div className="adara-showroom-pedestal" aria-hidden="true" />
+        {/* Reflejo especular controlado sobre piso negro pulido */}
         {visual.usePedestalReflection && (
-          <div className="adara-showroom-reflection" aria-hidden="true" />
+          <div className="adara-showroom-floor-reflection" aria-hidden="true" />
         )}
-      </div>
 
-      {/* Placa museográfica inferior */}
-      <div className="adara-showroom-placard">
-        <p
-          style={{
-            fontSize: '11px',
-            color: 'var(--color-gold-deep)',
-            fontStyle: 'italic',
-            margin: 0,
-            lineHeight: 1.35,
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap'
-          }}
-        >
-          {product.subtitle || (product.brand ? `Casa ${product.brand}` : 'ADARA PARFUM')}
-        </p>
-
-        <h3 style={{ margin: 0 }}>
-          <button
-            type="button"
-            onClick={handleInspect}
-            data-cursor="DETALLE"
-            className="adara-showroom-title-btn"
+        {/* Placa tipográfica discreta directamente sobre el zócalo de piedra */}
+        <div className="adara-showroom-caption">
+          <h3 className="adara-showroom-caption-title">
+            {leading}
+            {accent && (
+              <>
+                {' '}
+                <em style={{ fontStyle: 'italic', color: 'var(--color-gold-light)' }}>{accent}</em>
+              </>
+            )}
+          </h3>
+          <p
+            className="adara-showroom-caption-meta"
             style={{
-              transition: visual.buttonTransition
+              color: !isAvailable ? '#8e887f' : isPriced ? '#9a9389' : 'var(--color-gold-deep)'
             }}
           >
-            {product.name}
-          </button>
-        </h3>
-
-        <div className="adara-showroom-placard-footer">
-          <div>
-            <span
-              style={{
-                display: 'block',
-                fontSize: '9px',
-                textTransform: 'uppercase',
-                letterSpacing: '0.14em',
-                color: '#9a9389'
-              }}
-            >
-              {isPriced ? 'Precio COP' : 'Cotización'}
-            </span>
-            <p
-              style={{
-                fontSize: isPriced ? '15.5px' : '12.5px',
-                fontWeight: 600,
-                color: isPriced ? 'var(--color-ivory)' : 'var(--color-gold-light)',
-                margin: 0,
-                whiteSpace: 'nowrap'
-              }}
-            >
-              {priceDisplay}
-            </p>
-          </div>
-
-          <div className="adara-showroom-actions">
-            <button
-              type="button"
-              onClick={handleInspect}
-              data-cursor="DETALLE"
-              className="adara-showroom-btn-explore"
-              aria-label={`Ver detalles de ${product.name}`}
-              style={{ transition: visual.buttonTransition }}
-            >
-              {canPurchase && hasVariants ? 'Elegir' : 'Explorar'}
-            </button>
-
-            {canPurchase && !hasVariants && (
-              <button
-                type="button"
-                onClick={() => onAcquireDirect(product)}
-                data-cursor="AÑADIR"
-                className="adara-showroom-btn-acquire"
-                aria-label={`Añadir ${product.name} a la bolsa`}
-                title="Añadir a la bolsa de compra"
-                style={{ transition: visual.buttonTransition }}
-              >
-                <Plus size={13} aria-hidden="true" />
-                <span>Añadir</span>
-              </button>
-            )}
-
-            {!canPurchase && (
-              <span
-                style={{
-                  fontSize: '9.5px',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.1em',
-                  color: '#9a9389',
-                  padding: '0 4px',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                {!isPriced ? 'Consulta' : 'Agotado'}
-              </span>
-            )}
-          </div>
+            {metaLine}
+          </p>
         </div>
-      </div>
+      </button>
     </article>
   );
 };

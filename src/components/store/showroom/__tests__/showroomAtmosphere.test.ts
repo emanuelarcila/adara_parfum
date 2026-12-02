@@ -7,8 +7,16 @@ import {
 import {
   buildShowroomLightingVariables,
   resolveFragranceAtmosphere,
-  resolveShowroomVisualProfile
+  resolveShowroomVisualProfile,
+  SHOWROOM_SPECIALTY_VAULTS,
+  splitEditorialAccentTitle
 } from '../showroomAtmosphere';
+import {
+  FRAGRANCE_SPECIALTIES,
+  parseFragranceSpecialty,
+  resolveProductSpecialty
+} from '../../../../services/productCatalogService';
+import { INITIAL_PRODUCTS } from '../../../../data/mockData';
 
 console.log('--- INICIO DE PRUEBAS: SHOWROOM ARQUITECTÓNICO (BLOQUE A) ---');
 
@@ -141,7 +149,50 @@ assert.equal(varsBasic['--niche-spotlight-alpha'], '0');
 assert.equal(varsBasic['--niche-hover-scale'], '1');
 
 const varsAdv = buildShowroomLightingVariables(rose, advVisual);
-assert.equal(varsAdv['--niche-ambient-rgb'], '132, 62, 78');
-assert.equal(varsAdv['--niche-spotlight-alpha'], '0.14');
+assert.equal(varsAdv['--niche-ambient-rgb'], '164, 96, 114');
+assert.equal(varsAdv['--niche-spotlight-alpha'], '0.22');
 
-console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A) PASARON CON ÉXITO.');
+const splitMulti = splitEditorialAccentTitle('Rose Noire');
+assert.equal(splitMulti.leading, 'Rose');
+assert.equal(splitMulti.accent, 'Noire');
+assert.deepEqual(splitEditorialAccentTitle('ADARA'), { leading: 'ADARA', accent: '' });
+
+// =========================================================================
+// 3. Bóvedas curatoriales (Diseñador, Árabes, Nicho) y taxonomía del catálogo
+// =========================================================================
+console.log('\n[Caso 3: Bóvedas curatoriales únicas y resolución de especialidad]');
+
+assert.equal(SHOWROOM_SPECIALTY_VAULTS.length, 3, 'El showroom principal exhibe exactamente 3 bóvedas');
+assert.deepEqual(
+  SHOWROOM_SPECIALTY_VAULTS.map((v) => v.id),
+  ['Diseñador', 'Árabes', 'Nicho']
+);
+assert.deepEqual(FRAGRANCE_SPECIALTIES, ['Diseñador', 'Árabes', 'Nicho']);
+
+// Los 6 perfumes oficiales se distribuyen de forma equilibrada entre las 3 casas
+assert.equal(resolveProductSpecialty(INITIAL_PRODUCTS.find((p) => p.id === 'adara-oud-royal')), 'Árabes');
+assert.equal(resolveProductSpecialty(INITIAL_PRODUCTS.find((p) => p.id === 'adara-ambre-imperial')), 'Árabes');
+assert.equal(resolveProductSpecialty(INITIAL_PRODUCTS.find((p) => p.id === 'adara-rose-noire')), 'Nicho');
+assert.equal(resolveProductSpecialty(INITIAL_PRODUCTS.find((p) => p.id === 'adara-cuir-sauvage')), 'Nicho');
+assert.equal(resolveProductSpecialty(INITIAL_PRODUCTS.find((p) => p.id === 'adara-santal-blanc')), 'Diseñador');
+assert.equal(resolveProductSpecialty(INITIAL_PRODUCTS.find((p) => p.id === 'adara-vetiver-nocturne')), 'Diseñador');
+
+// Inferencia determinista para productos sin campo category explícito
+assert.equal(
+  resolveProductSpecialty({ name: '9 PM Pour Femme', brand: 'Afnan', family: 'Oriental Floral', category: null }),
+  'Árabes'
+);
+assert.equal(
+  resolveProductSpecialty({ name: 'Aventus', brand: 'Creed', family: 'Chipre Frutal', category: null }),
+  'Nicho'
+);
+assert.equal(
+  resolveProductSpecialty({ name: 'Sauvage', brand: 'Christian Dior', family: 'Aromática Fougère', category: null }),
+  'Diseñador'
+);
+assert.equal(parseFragranceSpecialty('árabes'), 'Árabes');
+assert.equal(parseFragranceSpecialty('Nicho'), 'Nicho');
+assert.equal(parseFragranceSpecialty('disenador'), 'Diseñador');
+assert.equal(parseFragranceSpecialty('invalida'), null);
+
+console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A + TRES VITRINAS) PASARON CON ÉXITO.');
