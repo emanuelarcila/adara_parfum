@@ -10,7 +10,8 @@ const TMP_DIR = mkdtempSync(join(tmpdir(), 'adara-tests-'));
 function collectTestFiles() {
   const dirs = [
     join(ROOT, 'src', 'services', '__tests__'),
-    join(ROOT, 'src', 'engine', 'adaptive', '__tests__')
+    join(ROOT, 'src', 'engine', 'adaptive', '__tests__'),
+    join(ROOT, 'src', 'components', 'store', 'showroom', '__tests__')
   ];
   const files = [];
   for (const dir of dirs) {
