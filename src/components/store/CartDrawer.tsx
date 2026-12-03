@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CartItem, Order, getCartItemKey } from '../../types';
 import { formatCOP } from '../../data/mockData';
 import { createWhatsAppOrder } from '../../services/orderInventoryService';
 import { findProductVariant, resolveUnitPriceCOP, resolveAvailableStock } from '../../services/productCatalogService';
 import { ProductImage } from '../common/ProductImage';
+import { LuxuryBuyButton } from '../common/LuxuryBuyButton';
 import { X, Plus, Minus, Trash2, ArrowRight, MessageSquare, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 
@@ -98,6 +99,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 }) => {
   const { desktopPassthrough, profile } = useAdaptiveExperience();
   const isBasicMobile = !desktopPassthrough && profile === 'BASIC';
+  const [isCheckoutBurstActive, setIsCheckoutBurstActive] = useState(false);
+  const burstTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (burstTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(burstTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -534,11 +545,27 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             </div>
 
             {/* WhatsApp Checkout Button */}
-            <button
+            <LuxuryBuyButton
               type="button"
               disabled={!canCheckout}
-              onClick={handleWhatsAppCheckout}
-              data-cursor={canCheckout ? 'PEDIDO' : undefined}
+              ready={canCheckout}
+              detonated={isCheckoutBurstActive}
+              basicMode={isBasicMobile}
+              cursorLabel="PEDIDO"
+              onClick={() => {
+                if (!canCheckout) return;
+                setIsCheckoutBurstActive(true);
+                if (burstTimerRef.current !== null && typeof window !== 'undefined') {
+                  window.clearTimeout(burstTimerRef.current);
+                }
+                if (typeof window !== 'undefined') {
+                  burstTimerRef.current = window.setTimeout(() => {
+                    setIsCheckoutBurstActive(false);
+                    burstTimerRef.current = null;
+                  }, 600);
+                }
+                handleWhatsAppCheckout();
+              }}
               style={{
                 width: '100%',
                 display: 'flex',
@@ -565,16 +592,16 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 if (canCheckout) e.currentTarget.style.backgroundColor = 'var(--color-gold)';
               }}
             >
-              <MessageSquare size={16} />
-              <span>
+              <MessageSquare size={16} className="adara-buy-cta-icon" aria-hidden="true" />
+              <span className="adara-buy-cta-label">
                 {hasUnpricedItems
                   ? 'Bolsa con productos bajo consulta'
                   : hasOverstockItems
                   ? 'Ajustar cantidades a stock'
                   : 'Coordinar Pedido por WhatsApp'}
               </span>
-              {canCheckout && <ArrowRight size={15} />}
-            </button>
+              {canCheckout && <ArrowRight size={15} className="adara-buy-cta-arrow" aria-hidden="true" />}
+            </LuxuryBuyButton>
 
             <p style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', textAlign: 'center', margin: 0 }}>
               *Prototipo demostrativo · Conexión directa a canal oficial de atención

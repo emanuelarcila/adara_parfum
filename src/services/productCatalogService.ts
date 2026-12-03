@@ -254,6 +254,39 @@ export function isProductFullyOutOfStock(product: Pick<Product, 'stock' | 'varia
 }
 
 /**
+ * Resolves visible storefront variants excluding paused presentations.
+ */
+export function getVisibleProductVariants(
+  product: Pick<Product, 'variants'> | null | undefined
+): ProductVariantItem[] {
+  if (!product || !Array.isArray(product.variants)) {
+    return [];
+  }
+  return product.variants.filter(
+    (v): v is ProductVariantItem => Boolean(v && typeof v === 'object' && v.id && v.status !== 'paused')
+  );
+}
+
+/**
+ * Resolves the default selected variant on a card or detail modal, honoring an explicit
+ * `preferredVariantId` when present among visible variants.
+ */
+export function resolveDefaultSelectableVariant(
+  product: Pick<Product, 'variants'> | null | undefined,
+  preferredVariantId?: string | null
+): ProductVariantItem | null {
+  const visible = getVisibleProductVariants(product);
+  if (visible.length === 0) return null;
+
+  if (preferredVariantId) {
+    const matched = visible.find((v) => v.id === preferredVariantId);
+    if (matched) return matched;
+  }
+
+  return visible.find(isPurchasableVariant) || visible[0];
+}
+
+/**
  * Resume el estado comercial, precios y disponibilidad de un producto (simple o con variantes)
  * para la vitrina pública.
  */
@@ -284,7 +317,7 @@ export function getProductCommercialSummary(product: Product): {
     };
   }
 
-  const variants = product.variants!;
+  const variants = getVisibleProductVariants(product);
   const pricedVariants = variants.filter(isPricedVariant);
   const purchasableVariants = variants.filter(isPurchasableVariant);
   const available = variants.some(
@@ -319,7 +352,9 @@ export function getProductCommercialSummary(product: Product): {
  */
 export function getEffectiveSortPrice(product: Product): number | null {
   if (hasProductVariants(product)) {
-    const priced = product.variants!.filter(isPricedVariant).map((v) => v.priceCOP!);
+    const priced = getVisibleProductVariants(product)
+      .filter(isPricedVariant)
+      .map((v) => v.priceCOP!);
     if (priced.length > 0) return Math.min(...priced);
   }
   return isPricedProduct(product) ? product.priceCOP! : null;
@@ -387,4 +422,184 @@ export function extractUniqueOlfactiveFamilies(products: Product[]): string[] {
         .filter((fam): fam is string => Boolean(fam && typeof fam === 'string' && fam.trim().length > 0))
     )
   ).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+/**
+ * Presentaciones volumétricas estándar de la boutique ADARA PARFUM.
+ */
+export const STANDARD_FRAGRANCE_SIZES = ['30 ml', '60 ml', '100 ml'] as const;
+
+const SIZE_PRICE_FACTORS: Record<(typeof STANDARD_FRAGRANCE_SIZES)[number], number> = {
+  '30 ml': 0.42,
+  '60 ml': 0.72,
+  '100 ml': 1
+};
+
+function roundCOPToStep(amount: number, step = 5000): number {
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  return Math.max(step, Math.round(amount / step) * step);
+}
+
+function buildSkuCode(productId: string, volume: string): string {
+  const cleanId = (productId || 'ADARA')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  const cleanVol = volume.toUpperCase().replace(/[^A-Z0-9]+/g, '');
+  return `${cleanId}-${cleanVol}`;
+}
+
+function distributeStockAcrossStandardSizes(totalStock: number): [number, number, number] {
+  const safe = Math.max(0, Math.floor(Number.isFinite(totalStock) ? totalStock : 0));
+  if (safe === 0) return [0, 0, 0];
+  if (safe === 1) return [0, 0, 1];
+  if (safe === 2) return [0, 1, 1];
+
+  const stock100 = Math.max(1, Math.floor(safe * 0.4));
+  const stock60 = Math.max(1, Math.floor((safe - stock100) * 0.55));
+  const stock30 = Math.max(1, safe - stock100 - stock60);
+  return [stock30, stock60, stock100];
+}
+
+/**
+ * Genera el conjunto estándar de 3 tamaños (`30 ml`, `60 ml`, `100 ml`) a partir de una
+ * ficha base de producto preservando stock total y manteniendo coherencia comercial de precios.
+ */
+export function buildStandardVariantsForProduct(
+  product: Pick<Product, 'id' | 'priceCOP' | 'stock' | 'threshold'>
+): ProductVariantItem[] {
+  const basePrice100 =
+    typeof product.priceCOP === 'number' && Number.isFinite(product.priceCOP) && product.priceCOP > 0
+      ? Math.round(product.priceCOP)
+      : null;
+
+  const [stock30, stock60, stock100] = distributeStockAcrossStandardSizes(product.stock ?? 0);
+  const stocks = [stock30, stock60, stock100];
+  const baseThreshold =
+    typeof product.threshold === 'number' && Number.isFinite(product.threshold) && product.threshold >= 1
+      ? Math.floor(product.threshold)
+      : 3;
+  const variantThreshold = Math.max(1, Math.min(baseThreshold, 3));
+
+  return STANDARD_FRAGRANCE_SIZES.map((volume, idx) => {
+    const factor = SIZE_PRICE_FACTORS[volume];
+    const priceCOP =
+      basePrice100 === null
+        ? null
+        : idx === STANDARD_FRAGRANCE_SIZES.length - 1
+        ? basePrice100
+        : roundCOPToStep(basePrice100 * factor);
+    const stock = stocks[idx];
+    const slug = volume.replace(/\s+/g, '').toLowerCase();
+
+    return {
+      id: `${product.id}-${slug}`,
+      volume,
+      sku: buildSkuCode(product.id, volume),
+      priceCOP,
+      stock,
+      threshold: variantThreshold,
+      status: stock > 0 ? 'active' : 'sold-out'
+    };
+  });
+}
+
+/**
+ * Normaliza un arreglo de variantes editado desde el panel administrativo y calcula los campos
+ * consolidados (`volume`, `priceCOP`, `stock`) del producto padre para mantener una única fuente de verdad.
+ */
+export function syncProductSummaryFromVariants(
+  variants: ProductVariantItem[],
+  productId = 'adara'
+): {
+  volume: string | null;
+  priceCOP: number | null;
+  stock: number;
+  variants: ProductVariantItem[];
+} {
+  const cleanedVariants: ProductVariantItem[] = variants
+    .map((v, idx): ProductVariantItem | null => {
+      const cleanVolume = typeof v.volume === 'string' ? v.volume.trim() : '';
+      if (!cleanVolume) return null;
+
+      const safeStock =
+        typeof v.stock === 'number' && Number.isFinite(v.stock) ? Math.max(0, Math.floor(v.stock)) : 0;
+      const safePrice =
+        typeof v.priceCOP === 'number' && Number.isFinite(v.priceCOP) && v.priceCOP > 0
+          ? Math.round(v.priceCOP)
+          : null;
+      const safeThreshold =
+        typeof v.threshold === 'number' && Number.isFinite(v.threshold) && v.threshold >= 1
+          ? Math.floor(v.threshold)
+          : 3;
+
+      const resolvedStatus: ProductVariantItem['status'] =
+        v.status === 'paused'
+          ? 'paused'
+          : safeStock > 0
+          ? 'active'
+          : 'sold-out';
+
+      const slug = cleanVolume.replace(/\s+/g, '').toLowerCase() || `v${idx + 1}`;
+      const id = v.id && v.id.trim() ? v.id.trim() : `${productId}-${slug}-${idx + 1}`;
+
+      return {
+        id,
+        volume: cleanVolume,
+        sku: v.sku && v.sku.trim() ? v.sku.trim() : buildSkuCode(productId, cleanVolume),
+        priceCOP: safePrice,
+        stock: safeStock,
+        threshold: safeThreshold,
+        status: resolvedStatus
+      };
+    })
+    .filter((v): v is ProductVariantItem => v !== null);
+
+  const consolidatedStock = cleanedVariants.reduce((sum, v) => sum + v.stock, 0);
+  const visible = cleanedVariants.filter((v) => v.status !== 'paused');
+  const pricedVisible = visible
+    .filter((v) => v.priceCOP !== null && v.priceCOP > 0)
+    .map((v) => v.priceCOP!);
+  const pricedAny = cleanedVariants
+    .filter((v) => v.priceCOP !== null && v.priceCOP > 0)
+    .map((v) => v.priceCOP!);
+
+  const representativePrice =
+    pricedVisible.length > 0
+      ? Math.min(...pricedVisible)
+      : pricedAny.length > 0
+      ? Math.min(...pricedAny)
+      : null;
+
+  const volumeSummary = (visible.length > 0 ? visible : cleanedVariants)
+    .map((v) => v.volume)
+    .join(' · ');
+
+  return {
+    volume: volumeSummary || null,
+    priceCOP: representativePrice,
+    stock: consolidatedStock,
+    variants: cleanedVariants
+  };
+}
+
+/**
+ * Hidrata productos del catálogo que aún no posean variantes declaradas con las tres presentaciones
+ * oficiales (`30 ml`, `60 ml`, `100 ml`), conservando intactas las variantes ya configuradas por Admin.
+ */
+export function hydrateCatalogWithStandardVariants(products: Product[]): Product[] {
+  return products.map((product) => {
+    if (hasProductVariants(product)) {
+      return product;
+    }
+
+    const generated = buildStandardVariantsForProduct(product);
+    const synced = syncProductSummaryFromVariants(generated, product.id);
+    return {
+      ...product,
+      volume: synced.volume,
+      stock: synced.stock,
+      variants: synced.variants
+    };
+  });
 }

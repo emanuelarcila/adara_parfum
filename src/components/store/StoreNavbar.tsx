@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Search, Menu, X } from 'lucide-react';
 import { FragranceSpecialty } from '../../types';
-import { scrollToPageTop, scrollToSectionById } from '../../lib/navigation';
+import { FRAGRANCE_SPECIALTIES } from '../../services/productCatalogService';
+import { getSpecialtyHref, scrollToPageTop, scrollToSectionById } from '../../lib/navigation';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
@@ -18,6 +19,8 @@ interface StoreNavbarProps {
   searchQuery: string;
   /** Línea activa cuando el usuario está dentro de una página dedicada de especialidad. */
   activeSpecialty?: FragranceSpecialty | null;
+  /** Navega directamente hacia una línea curatorial sin regresar al inicio. */
+  onSelectSpecialty?: (specialty: FragranceSpecialty) => void;
   /** Navega de regreso a la página principal de inicio. */
   onNavigateHome?: () => void;
 }
@@ -41,8 +44,10 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
   onSearchChange,
   searchQuery,
   activeSpecialty = null,
+  onSelectSpecialty,
   onNavigateHome
 }) => {
+  const homeHref = activeSpecialty ? getSpecialtyHref(null) : '#coleccion';
   const [isScrolled, setIsScrolled] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -189,12 +194,12 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
           </button>
 
           <nav
-            style={{ display: 'flex', alignItems: 'center', gap: '32px' }}
+            style={{ display: 'flex', alignItems: 'center', gap: 'clamp(14px, 1.5vw, 24px)' }}
             className="desktop-nav"
             aria-label="Navegación principal"
           >
             <a
-              href={activeSpecialty ? './' : '#coleccion'}
+              href={homeHref}
               onClick={(e) => {
                 e.preventDefault();
                 if (activeSpecialty && onNavigateHome) {
@@ -205,9 +210,11 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
               }}
               data-cursor={activeSpecialty ? 'INICIO' : 'VER'}
               style={{
-                fontSize: '11px',
-                letterSpacing: '0.16em',
+                fontSize: '10.5px',
+                letterSpacing: '0.15em',
                 textTransform: 'uppercase',
+                textDecoration: 'none',
+                whiteSpace: 'nowrap',
                 color: 'var(--color-text-secondary)',
                 fontWeight: 500,
                 transition: desktopPassthrough || allowModerate ? 'color 0.25s ease' : 'none'
@@ -217,6 +224,44 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
             >
               {activeSpecialty ? 'Inicio' : 'Colección'}
             </a>
+
+            {FRAGRANCE_SPECIALTIES.map((specialty) => {
+              const isCurrent = activeSpecialty === specialty;
+              return (
+                <a
+                  key={specialty}
+                  href={getSpecialtyHref(specialty)}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setMobileMenuOpen(false);
+                    setIsSearchOpen(false);
+                    if (!isCurrent && onSelectSpecialty) {
+                      onSelectSpecialty(specialty);
+                    }
+                  }}
+                  data-cursor="ENTRAR"
+                  style={{
+                    fontSize: '10.5px',
+                    letterSpacing: '0.15em',
+                    textTransform: 'uppercase',
+                    textDecoration: 'none',
+                    whiteSpace: 'nowrap',
+                    color: isCurrent ? 'var(--color-gold)' : 'var(--color-text-secondary)',
+                    fontWeight: isCurrent ? 600 : 500,
+                    paddingBottom: '2px',
+                    borderBottom: isCurrent ? '1px solid var(--color-gold)' : '1px solid transparent',
+                    transition: desktopPassthrough || allowModerate ? 'color 0.25s ease, border-color 0.25s ease' : 'none'
+                  }}
+                  onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.color = isCurrent ? 'var(--color-gold)' : 'var(--color-text-secondary)';
+                  }}
+                >
+                  {specialty}
+                </a>
+              );
+            })}
           </nav>
         </div>
 
@@ -503,9 +548,9 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
             zIndex: 100
           }}
         >
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px' }} aria-label="Menú móvil">
             <a
-              href={activeSpecialty ? './' : '#coleccion'}
+              href={homeHref}
               onClick={(e) => {
                 e.preventDefault();
                 setMobileMenuOpen(false);
@@ -530,6 +575,66 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
             >
               {activeSpecialty ? 'Volver al inicio' : 'Colección de Perfumes'}
             </a>
+
+            <div
+              style={{
+                marginTop: '6px',
+                paddingTop: '10px',
+                borderTop: '1px solid rgba(56, 48, 36, 0.45)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '2px'
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '10px',
+                  letterSpacing: '0.18em',
+                  textTransform: 'uppercase',
+                  color: 'var(--color-gold-deep)',
+                  marginBottom: '2px'
+                }}
+              >
+                Líneas de Perfumería
+              </span>
+              {FRAGRANCE_SPECIALTIES.map((specialty) => {
+                const isCurrent = activeSpecialty === specialty;
+                return (
+                  <a
+                    key={specialty}
+                    href={getSpecialtyHref(specialty)}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setMobileMenuOpen(false);
+                      setIsSearchOpen(false);
+                      if (!isCurrent && onSelectSpecialty) {
+                        onSelectSpecialty(specialty);
+                      }
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      minHeight: '44px',
+                      fontSize: '13.5px',
+                      letterSpacing: '0.14em',
+                      textTransform: 'uppercase',
+                      textDecoration: 'none',
+                      color: isCurrent ? 'var(--color-gold)' : 'var(--color-text-secondary)',
+                      fontWeight: isCurrent ? 600 : 500
+                    }}
+                  >
+                    <span>Casa {specialty}</span>
+                    {isCurrent && (
+                      <span style={{ fontSize: '9.5px', letterSpacing: '0.16em', color: 'var(--color-gold)' }}>
+                        Actual
+                      </span>
+                    )}
+                  </a>
+                );
+              })}
+            </div>
           </nav>
         </div>
       )}

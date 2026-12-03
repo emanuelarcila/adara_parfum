@@ -12,13 +12,29 @@ import {
   splitEditorialAccentTitle
 } from '../showroomAtmosphere';
 import {
+  buildStandardVariantsForProduct,
   buildUrlWithSpecialty,
   FRAGRANCE_SPECIALTIES,
+  getProductCommercialSummary,
+  getProductTotalStock,
+  getVisibleProductVariants,
+  hydrateCatalogWithStandardVariants,
   parseFragranceSpecialty,
   parseSpecialtyFromSearch,
-  resolveProductSpecialty
+  resolveDefaultSelectableVariant,
+  resolveProductSpecialty,
+  STANDARD_FRAGRANCE_SIZES,
+  syncProductSummaryFromVariants
 } from '../../../../services/productCatalogService';
-import { INITIAL_PRODUCTS } from '../../../../data/mockData';
+import { INITIAL_ORDERS, INITIAL_PRODUCTS } from '../../../../data/mockData';
+import {
+  buildRecentSaleFeed,
+  computeNextSaleTickerDelayMs,
+  formatPrivacySafeBuyer,
+  formatShortCity,
+  SALE_TICKER_FIRST_DELAY_MS,
+  SALE_TICKER_INTERVAL_MS
+} from '../../../../services/saleTickerService';
 
 console.log('--- INICIO DE PRUEBAS: SHOWROOM ARQUITECTÓNICO (BLOQUE A) ---');
 
@@ -207,4 +223,94 @@ assert.equal(buildUrlWithSpecialty('https://adara.test/#coleccion', 'Árabes'), 
 assert.equal(buildUrlWithSpecialty('https://adara.test/adara_parfum/?foo=1', 'Nicho'), '/adara_parfum/?foo=1&linea=nicho');
 assert.equal(buildUrlWithSpecialty('https://adara.test/adara_parfum/?foo=1&linea=nicho', null), '/adara_parfum/?foo=1');
 
-console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A + TRES VITRINAS + RUTAS DE LÍNEA) PASARON CON ÉXITO.');
+// =========================================================================
+// 4. Presentaciones estándar (30 ml, 60 ml, 100 ml) y sincronización Admin
+// =========================================================================
+console.log('\n[Caso 4: Tamaños seleccionables 30ml/60ml/100ml y sincronización administrativa]');
+
+assert.deepEqual(STANDARD_FRAGRANCE_SIZES, ['30 ml', '60 ml', '100 ml']);
+
+// INITIAL_PRODUCTS mantiene compatibilidad plana para auditoría de legado
+const rawOud = INITIAL_PRODUCTS.find((p) => p.id === 'adara-oud-royal')!;
+assert.equal(rawOud.variants, undefined);
+
+const hydratedCatalog = hydrateCatalogWithStandardVariants(INITIAL_PRODUCTS);
+const hydratedOud = hydratedCatalog.find((p) => p.id === 'adara-oud-royal')!;
+assert.equal(hydratedOud.variants?.length, 3);
+assert.deepEqual(
+  hydratedOud.variants?.map((v) => v.volume),
+  ['30 ml', '60 ml', '100 ml']
+);
+assert.equal(getProductTotalStock(hydratedOud), rawOud.stock, 'La hidratación conserva exactamente el stock total original');
+assert.equal(hydratedOud.variants?.find((v) => v.volume === '100 ml')?.priceCOP, rawOud.priceCOP);
+
+// Admin pausando 30 ml excluye esa presentación de vitrina sin perder stock consolidado ni inventario
+const adminEditedVariants = buildStandardVariantsForProduct({
+  id: 'adara-admin-test',
+  priceCOP: 500000,
+  stock: 9,
+  threshold: 3
+}).map((v) => (v.volume === '30 ml' ? { ...v, status: 'paused' as const } : v));
+
+const syncedAdmin = syncProductSummaryFromVariants(adminEditedVariants, 'adara-admin-test');
+const adminProduct = {
+  ...rawOud,
+  id: 'adara-admin-test',
+  volume: syncedAdmin.volume,
+  priceCOP: syncedAdmin.priceCOP,
+  stock: syncedAdmin.stock,
+  variants: syncedAdmin.variants
+};
+
+assert.equal(getProductTotalStock(adminProduct), 9);
+assert.deepEqual(
+  getVisibleProductVariants(adminProduct).map((v) => v.volume),
+  ['60 ml', '100 ml']
+);
+assert.equal(resolveDefaultSelectableVariant(adminProduct)?.volume, '60 ml');
+assert.equal(
+  resolveDefaultSelectableVariant(adminProduct, adminProduct.variants?.[2].id)?.volume,
+  '100 ml'
+);
+assert.equal(getProductCommercialSummary(adminProduct).minPriceCOP, syncedAdmin.priceCOP);
+
+// Hidratar nuevamente no sobreescribe variantes ya configuradas desde el panel admin
+const rehydrated = hydrateCatalogWithStandardVariants([adminProduct]);
+assert.equal(rehydrated[0].variants?.length, 3);
+assert.equal(rehydrated[0].variants?.[0].status, 'paused');
+
+// =========================================================================
+// 5. Ventana superior derecha de compras recientes (cada 4 minutos por usuario)
+// =========================================================================
+console.log('\n[Caso 5: Cadencia de 4 minutos por usuario y privacidad en compras recientes]');
+
+assert.equal(SALE_TICKER_INTERVAL_MS, 240_000, 'El intervalo oficial es exactamente 4 minutos (240000 ms)');
+assert.equal(formatPrivacySafeBuyer('Valentina Restrepo'), 'Valentina R.');
+assert.equal(formatPrivacySafeBuyer('Santiago'), 'Santiago');
+assert.equal(formatShortCity('Medellín, El Poblado'), 'Medellín');
+
+const tickerNow = 1_700_000_000_000;
+assert.equal(
+  computeNextSaleTickerDelayMs(null, tickerNow),
+  SALE_TICKER_FIRST_DELAY_MS,
+  'Primera visita programa apertura inicial tras settle'
+);
+assert.equal(
+  computeNextSaleTickerDelayMs(tickerNow - 60_000, tickerNow),
+  180_000,
+  'Recarga tras 1 minuto espera exactamente los 3 minutos restantes'
+);
+assert.equal(
+  computeNextSaleTickerDelayMs(tickerNow - 245_000, tickerNow),
+  SALE_TICKER_FIRST_DELAY_MS,
+  'Cuando ya pasaron >4 minutos programa el siguiente aviso'
+);
+
+const saleFeed = buildRecentSaleFeed(INITIAL_ORDERS, hydratedCatalog);
+assert.ok(saleFeed.length >= 4, 'Construye flujo desde pedidos válidos del catálogo');
+assert.equal(saleFeed[0].buyerLabel, 'Valentina R.');
+assert.equal(saleFeed[0].city, 'Medellín');
+assert.equal(saleFeed[0].productId, 'adara-oud-royal');
+assert.equal(saleFeed[0].volume, '100 ml');
+
+console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A + TRES VITRINAS + RUTAS + TAMAÑOS + VENTA 4 MIN) PASARON CON ÉXITO.');

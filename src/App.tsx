@@ -28,6 +28,7 @@ import { StoreCollection } from './components/store/StoreCollection';
 import { ProductDetailModal } from './components/store/ProductDetailModal';
 import { CartDrawer } from './components/store/CartDrawer';
 import { StoreFooter } from './components/store/StoreFooter';
+import { RecentSaleAlert } from './components/store/RecentSaleAlert';
 
 // Admin Components (Loaded on-demand with React.lazy for bundle optimization)
 import type { AdminTab } from './components/admin/AdminLayout';
@@ -71,12 +72,14 @@ import { readStorageJson, writeStorageJson } from './lib/storage';
 import {
   buildUrlWithSpecialty,
   hasProductVariants,
+  hydrateCatalogWithStandardVariants,
   parseFragranceSpecialty,
   parseSpecialtyFromSearch,
   resolveAvailableStock
 } from './services/productCatalogService';
 
 const HOME_PAGE_TITLE = 'ADARA PARFUM — The Art of Scent';
+const CATALOG_SIZES_MIGRATION_KEY = 'adara_catalog_sizes_v1';
 
 const VALID_ORDER_STATUSES = new Set<OrderStatus>(['pending', 'preparing', 'shipped', 'delivered', 'cancelled']);
 const VALID_PAYMENT_STATUSES = new Set<PaymentStatus>(['paid', 'pending', 'on_delivery']);
@@ -287,16 +290,26 @@ export const App: React.FC = () => {
 
   // Data state
   const [products, setProducts] = useState<Product[]>(() => {
-    const parsed = readStorageJson<unknown[]>(
+    const parsed = readStorageJson<unknown[] | null>(
       'adara_products_v2',
-      INITIAL_PRODUCTS,
+      null,
       (val): val is unknown[] => Array.isArray(val) && val.length > 0
     );
     const sanitized = parsed
-      .map(sanitizeProductFromStorage)
-      .filter((p): p is Product => p !== null);
+      ? parsed.map(sanitizeProductFromStorage).filter((p): p is Product => p !== null)
+      : [];
 
-    return sanitized.length > 0 ? sanitized : INITIAL_PRODUCTS;
+    if (sanitized.length === 0) {
+      return hydrateCatalogWithStandardVariants(INITIAL_PRODUCTS);
+    }
+
+    const isSizesMigrated = readStorageJson<boolean>(
+      CATALOG_SIZES_MIGRATION_KEY,
+      false,
+      (val): val is boolean => typeof val === 'boolean'
+    );
+
+    return isSizesMigrated ? sanitized : hydrateCatalogWithStandardVariants(sanitized);
   });
 
   const [orders, setOrders] = useState<Order[]>(() => {
@@ -328,6 +341,7 @@ export const App: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedOriginRect, setSelectedOriginRect] = useState<ShowroomOriginRect | null>(null);
+  const [selectedInitialVariantId, setSelectedInitialVariantId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -353,6 +367,7 @@ export const App: React.FC = () => {
       const nextSpecialty = parseSpecialtyFromSearch(window.location?.search ?? '');
       setSelectedProduct(null);
       setSelectedOriginRect(null);
+      setSelectedInitialVariantId(null);
       setSearchQuery('');
       setHasSwitchedRoute(true);
       setActiveSpecialty(nextSpecialty);
@@ -378,14 +393,20 @@ export const App: React.FC = () => {
 
   const handleOpenSpecialty = (specialty: FragranceSpecialty) => {
     if (activeSpecialty === specialty) return;
+    const cameDirectlyFromHome = activeSpecialty === null;
     setSelectedProduct(null);
     setSelectedOriginRect(null);
+    setSelectedInitialVariantId(null);
     setSearchQuery('');
     setHasSwitchedRoute(true);
     setActiveSpecialty(specialty);
     if (typeof window !== 'undefined' && window.location && window.history?.pushState) {
       const nextUrl = buildUrlWithSpecialty(window.location.href ?? '', specialty);
-      window.history.pushState({ adaraSpecialty: specialty }, '', nextUrl);
+      window.history.pushState(
+        { adaraSpecialty: specialty, adaraOriginWasHome: cameDirectlyFromHome },
+        '',
+        nextUrl
+      );
       if (typeof document !== 'undefined') {
         document.title = `Casa ${specialty} · ADARA PARFUM`;
       }
@@ -396,6 +417,7 @@ export const App: React.FC = () => {
   const handleNavigateHome = () => {
     setSelectedProduct(null);
     setSelectedOriginRect(null);
+    setSelectedInitialVariantId(null);
     setSearchQuery('');
 
     if (typeof window === 'undefined' || !window.location || !window.history) {
@@ -406,6 +428,7 @@ export const App: React.FC = () => {
     if (
       activeSpecialty !== null &&
       window.history.state?.adaraSpecialty === activeSpecialty &&
+      window.history.state?.adaraOriginWasHome === true &&
       typeof window.history.back === 'function'
     ) {
       window.history.back();
@@ -424,19 +447,26 @@ export const App: React.FC = () => {
     window.scrollTo?.({ top: 0, behavior: 'auto' });
   };
 
-  const handleOpenProductDetail = (product: Product, originRect?: ShowroomOriginRect | null) => {
+  const handleOpenProductDetail = (
+    product: Product,
+    originRect?: ShowroomOriginRect | null,
+    initialVariantId?: string | null
+  ) => {
     setSelectedProduct(product);
     setSelectedOriginRect(originRect ?? null);
+    setSelectedInitialVariantId(initialVariantId ?? null);
   };
 
   const handleCloseProductDetail = () => {
     setSelectedProduct(null);
     setSelectedOriginRect(null);
+    setSelectedInitialVariantId(null);
   };
 
   // Persist Data Changes safely
   useEffect(() => {
     writeStorageJson('adara_products_v2', products);
+    writeStorageJson(CATALOG_SIZES_MIGRATION_KEY, true);
   }, [products]);
 
   useEffect(() => {
@@ -519,7 +549,7 @@ export const App: React.FC = () => {
 
     if (withVariants) {
       if (!resolvedVariant) {
-        showToast('warning', 'Selecciona una presentación', 'Debes elegir el tamaño (30ml, 50ml, 100ml) antes de añadir.');
+        showToast('warning', 'Selecciona una presentación', 'Debes elegir el tamaño (30ml, 60ml, 100ml) antes de añadir.');
         return;
       }
       if (!isPricedVariant(resolvedVariant)) {
@@ -806,6 +836,7 @@ export const App: React.FC = () => {
             onSearchChange={setSearchQuery}
             searchQuery={searchQuery}
             activeSpecialty={activeSpecialty}
+            onSelectSpecialty={handleOpenSpecialty}
             onNavigateHome={handleNavigateHome}
           />
 
@@ -837,10 +868,20 @@ export const App: React.FC = () => {
             onOpenAdmin={() => handleSwitchView('admin')}
           />
 
+          {/* Ventana periódica de compra reciente (superior derecha, cada 4 min por usuario) */}
+          <RecentSaleAlert
+            orders={orders}
+            products={products.filter((p) => p.status !== 'paused')}
+            isSpecialtyPage={activeSpecialty !== null}
+            isSuspended={Boolean(selectedProduct) || isCartOpen || isLoginModalOpen}
+            onInspectProduct={(prod, variantId) => handleOpenProductDetail(prod, null, variantId)}
+          />
+
           {/* Product Detail Modal */}
           <ProductDetailModal
             product={selectedProduct}
             originRect={selectedOriginRect}
+            initialVariantId={selectedInitialVariantId}
             onClose={handleCloseProductDetail}
             onAddToCart={handleAddToCart}
           />

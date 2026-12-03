@@ -3,12 +3,14 @@ import { ArrowLeft, SlidersHorizontal } from 'lucide-react';
 import { FragranceSpecialty, Product, ShowroomOriginRect } from '../../types';
 import {
   CatalogSortOption,
+  FRAGRANCE_SPECIALTIES,
   extractUniqueOlfactiveFamilies,
   getProductCommercialSummary,
   matchesProductSearch,
   resolveProductSpecialty,
   sortCatalogProducts
 } from '../../services/productCatalogService';
+import { getSpecialtyHref } from '../../lib/navigation';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 import {
   SHOWROOM_SPECIALTY_VAULTS,
@@ -36,8 +38,12 @@ interface StoreCollectionProps {
   onSelectSpecialty?: (specialty: FragranceSpecialty) => void;
   /** Callback para regresar a la página principal de inicio. */
   onBackToHome?: () => void;
-  /** Disparador para abrir la cámara de detalle inmersiva con coordenada de origen FLIP. */
-  onSelectProduct: (product: Product, originRect?: ShowroomOriginRect | null) => void;
+  /** Disparador para abrir la cámara de detalle inmersiva con coordenada de origen FLIP y tamaño elegido. */
+  onSelectProduct: (
+    product: Product,
+    originRect?: ShowroomOriginRect | null,
+    initialVariantId?: string | null
+  ) => void;
   /** Mantenido por compatibilidad con el orquestador comercial raíz. */
   onAddToCart: (product: Product) => void;
 }
@@ -299,16 +305,47 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
             <div className={`adara-showroom-cornice adara-showroom-hall-cornice${secondPlaneClass}`}>
               <div className="adara-showroom-hall-nav">
                 {selectedSpecialty !== null && (
-                  <button
-                    type="button"
-                    onClick={handleReturnToVaults}
+                  <a
+                    href={getSpecialtyHref(null)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleReturnToVaults();
+                    }}
                     className="adara-showroom-back-btn"
-                    style={{ transition: visual.buttonTransition }}
+                    style={{ transition: visual.buttonTransition, textDecoration: 'none' }}
                     data-cursor="INICIO"
                   >
                     <ArrowLeft size={14} aria-hidden="true" />
                     <span>{isControlledNavigation ? 'Volver al inicio' : 'Volver a las 3 vitrinas'}</span>
-                  </button>
+                  </a>
+                )}
+
+                {isDedicatedSpecialtyPage && (
+                  <nav
+                    className="adara-showroom-specialty-tabs"
+                    aria-label="Cambiar entre líneas de perfumería"
+                  >
+                    {FRAGRANCE_SPECIALTIES.map((specialty) => {
+                      const isCurrent = selectedSpecialty === specialty;
+                      return (
+                        <a
+                          key={specialty}
+                          href={getSpecialtyHref(specialty)}
+                          aria-current={isCurrent ? 'page' : undefined}
+                          className={`adara-showroom-specialty-tab${isCurrent ? ' is-active' : ''}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (!isCurrent) {
+                              handleOpenSpecialty(specialty);
+                            }
+                          }}
+                          data-cursor={isCurrent ? undefined : 'ENTRAR'}
+                        >
+                          {specialty}
+                        </a>
+                      );
+                    })}
+                  </nav>
                 )}
 
                 {activeDescriptor && (

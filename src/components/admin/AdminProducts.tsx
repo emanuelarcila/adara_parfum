@@ -1,15 +1,58 @@
 import React, { useState, useMemo } from 'react';
-import { Product, OlfactiveFamily, FragranceSpecialty } from '../../types';
+import { Product, ProductVariantItem, OlfactiveFamily, FragranceSpecialty } from '../../types';
 import { formatCOP, getProductImageUrl, resolveImageUrl, OFFICIAL_IMAGE_PRESETS } from '../../data/mockData';
 import {
   FRAGRANCE_SPECIALTIES,
+  STANDARD_FRAGRANCE_SIZES,
+  buildStandardVariantsForProduct,
   extractUniqueOlfactiveFamilies,
+  getProductCommercialSummary,
   getProductTotalStock,
+  hasProductVariants,
   isProductCriticalStock,
-  resolveProductSpecialty
+  resolveProductSpecialty,
+  syncProductSummaryFromVariants
 } from '../../services/productCatalogService';
 import { ProductImage } from '../common/ProductImage';
 import { Plus, Search, Edit2, Pause, Play, Trash2, X } from 'lucide-react';
+
+interface VariantDraft {
+  id: string;
+  volume: string;
+  sku: string;
+  priceCOP: number | '';
+  stock: number;
+  threshold: number;
+  status: ProductVariantItem['status'];
+}
+
+function toVariantDrafts(variants: ProductVariantItem[]): VariantDraft[] {
+  return variants.map((v) => ({
+    id: v.id,
+    volume: v.volume,
+    sku: v.sku || '',
+    priceCOP: typeof v.priceCOP === 'number' && v.priceCOP > 0 ? v.priceCOP : '',
+    stock: typeof v.stock === 'number' && Number.isFinite(v.stock) ? Math.max(0, Math.floor(v.stock)) : 0,
+    threshold: typeof v.threshold === 'number' && Number.isFinite(v.threshold) && v.threshold >= 1 ? Math.floor(v.threshold) : 3,
+    status: v.status
+  }));
+}
+
+function toProductVariants(drafts: VariantDraft[]): ProductVariantItem[] {
+  return drafts.map((d) => {
+    const rawPrice = d.priceCOP === '' ? NaN : Number(d.priceCOP);
+    const parsedPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice) : null;
+    return {
+      id: d.id,
+      volume: d.volume,
+      ...(d.sku ? { sku: d.sku } : {}),
+      priceCOP: parsedPrice,
+      stock: Number.isFinite(d.stock) ? Math.max(0, Math.floor(d.stock)) : 0,
+      threshold: Number.isFinite(d.threshold) && d.threshold >= 1 ? Math.floor(d.threshold) : 3,
+      status: d.status
+    };
+  });
+}
 
 /**
  * Propiedades para el módulo de administración de catálogo y precios.
@@ -62,6 +105,8 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
   const [formBase, setFormBase] = useState('');
   const [formImage, setFormImage] = useState('');
   const [formIntensity, setFormIntensity] = useState<number | ''>('');
+  const [useVariantSizes, setUseVariantSizes] = useState<boolean>(true);
+  const [formVariants, setFormVariants] = useState<VariantDraft[]>([]);
 
   const openCreateModal = () => {
     setEditingProduct(null);
@@ -80,6 +125,17 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
     setFormBase('');
     setFormImage('');
     setFormIntensity('');
+    setUseVariantSizes(true);
+    setFormVariants(
+      toVariantDrafts(
+        buildStandardVariantsForProduct({
+          id: 'adara-new',
+          priceCOP: null,
+          stock: 0,
+          threshold: 3
+        })
+      )
+    );
     setIsModalOpen(true);
   };
 
@@ -100,7 +156,84 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
     setFormBase(p.notesBase ? p.notesBase.join(', ') : '');
     setFormImage(p.image || '');
     setFormIntensity(p.intensity ?? '');
+
+    if (Array.isArray(p.variants) && p.variants.length > 0) {
+      setUseVariantSizes(true);
+      setFormVariants(toVariantDrafts(p.variants));
+    } else {
+      setUseVariantSizes(false);
+      setFormVariants(toVariantDrafts(buildStandardVariantsForProduct(p)));
+    }
     setIsModalOpen(true);
+  };
+
+  const handleCompleteStandardSizes = () => {
+    const baseId = editingProduct ? editingProduct.id : 'adara-new';
+    const ref100 = formVariants.find((v) => v.volume.replace(/\s+/g, '').toLowerCase() === '100ml');
+    const inferred100Price =
+      ref100 && typeof ref100.priceCOP === 'number' && ref100.priceCOP > 0
+        ? ref100.priceCOP
+        : typeof formPrice === 'number' && formPrice > 0
+        ? formPrice
+        : null;
+
+    const standardDefaults = toVariantDrafts(
+      buildStandardVariantsForProduct({
+        id: baseId,
+        priceCOP: inferred100Price,
+        stock: 0,
+        threshold: Number.isFinite(Number(formThreshold)) ? Math.max(1, Number(formThreshold)) : 3
+      })
+    );
+
+    setFormVariants((prev) => {
+      const existingNorm = new Set(prev.map((v) => v.volume.replace(/\s+/g, '').toLowerCase()));
+      const additions = standardDefaults.filter(
+        (std) => !existingNorm.has(std.volume.replace(/\s+/g, '').toLowerCase())
+      );
+      return [...prev, ...additions];
+    });
+  };
+
+  const handleAddCustomVariantRow = () => {
+    const baseId = editingProduct ? editingProduct.id : 'adara-new';
+    setFormVariants((prev) => [
+      ...prev,
+      {
+        id: `${baseId}-custom-${Date.now()}-${prev.length + 1}`,
+        volume: '',
+        sku: '',
+        priceCOP: '',
+        stock: 0,
+        threshold: Number.isFinite(Number(formThreshold)) ? Math.max(1, Number(formThreshold)) : 3,
+        status: 'sold-out'
+      }
+    ]);
+  };
+
+  const handleUpdateVariantField = <K extends keyof VariantDraft>(
+    index: number,
+    field: K,
+    value: VariantDraft[K]
+  ) => {
+    setFormVariants((prev) =>
+      prev.map((item, idx) => {
+        if (idx !== index) return item;
+        const next: VariantDraft = { ...item, [field]: value };
+        if (field === 'stock') {
+          const numericStock = Math.max(0, Math.floor(Number(value) || 0));
+          next.stock = numericStock;
+          if (item.status !== 'paused') {
+            next.status = numericStock > 0 ? 'active' : 'sold-out';
+          }
+        }
+        return next;
+      })
+    );
+  };
+
+  const handleRemoveVariantRow = (index: number) => {
+    setFormVariants((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -108,6 +241,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
     const cleanName = formName.trim();
     if (!cleanName) return;
 
+    const targetId = editingProduct ? editingProduct.id : `adara-${Date.now()}`;
     const rawPrice = formPrice === '' ? NaN : Number(formPrice);
     const parsedPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? Math.round(rawPrice) : null;
     const rawStock = Number(formStock);
@@ -122,15 +256,24 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
       ? safeInputImage
       : (editingProduct?.image || getProductImageUrl({ id: editingProduct?.id, name: cleanName, family: formFamily }));
 
-    // Preservación estricta de variantes y acordes preexistentes al editar datos generales del producto
+    const syncedVariantsSummary = useVariantSizes
+      ? syncProductSummaryFromVariants(toProductVariants(formVariants), targetId)
+      : null;
+    const hasValidVariants = Boolean(syncedVariantsSummary && syncedVariantsSummary.variants.length > 0);
+
+    // Sincronización integral de variantes por tamaño (`30 ml`, `60 ml`, `100 ml`) y preservación de acordes
     const updated: Product = {
-      id: editingProduct ? editingProduct.id : `adara-${Date.now()}`,
+      id: targetId,
       name: cleanName,
       subtitle: formSubtitle.trim() ? formSubtitle.trim() : null,
       brand: formBrand.trim() || (editingProduct ? editingProduct.brand : 'Sin marca asignada'),
-      volume: formVolume.trim() ? formVolume.trim() : null,
-      priceCOP: parsedPrice,
-      stock: parsedStock,
+      volume: hasValidVariants
+        ? syncedVariantsSummary!.volume
+        : formVolume.trim()
+        ? formVolume.trim()
+        : null,
+      priceCOP: hasValidVariants ? syncedVariantsSummary!.priceCOP : parsedPrice,
+      stock: hasValidVariants ? syncedVariantsSummary!.stock : parsedStock,
       threshold: parsedThreshold,
       family: formFamily,
       category: formCategory,
@@ -143,7 +286,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
       featured: editingProduct ? editingProduct.featured : false,
       intensity: parsedIntensity,
       ...(editingProduct?.accords ? { accords: editingProduct.accords } : {}),
-      ...(editingProduct?.variants ? { variants: editingProduct.variants } : {})
+      ...(hasValidVariants ? { variants: syncedVariantsSummary!.variants } : {})
     };
 
     onSaveProduct(updated);
@@ -294,6 +437,8 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
             {filtered.map((product) => {
               const totalStock = getProductTotalStock(product);
               const isLowStock = isProductCriticalStock(product);
+              const commercialSummary = getProductCommercialSummary(product);
+              const withVariants = hasProductVariants(product);
               return (
                 <tr key={product.id} style={{ borderBottom: '1px solid rgba(56, 48, 36, 0.35)' }}>
                   <td style={{ padding: '14px 20px' }}>
@@ -308,7 +453,9 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                       <div>
                         <div style={{ fontWeight: 600, color: 'var(--color-ivory)' }}>{product.name}</div>
                         <div style={{ fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
-                          {product.volume || (product.brand ? `Casa ${product.brand}` : 'Volumen pendiente')}
+                          {withVariants
+                            ? product.variants!.map((v) => v.volume).join(' · ')
+                            : product.volume || (product.brand ? `Casa ${product.brand}` : 'Volumen pendiente')}
                         </div>
                       </div>
                     </div>
@@ -320,8 +467,15 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                     </div>
                   </td>
                   <td style={{ padding: '14px', fontWeight: 600, color: 'var(--color-gold)' }}>
-                    {product.priceCOP && product.priceCOP > 0 ? (
-                      formatCOP(product.priceCOP)
+                    {commercialSummary.isPriced ? (
+                      <div>
+                        <div>{commercialSummary.priceDisplay}</div>
+                        {withVariants && (
+                          <div style={{ fontSize: '10px', color: 'var(--color-text-tertiary)', fontWeight: 400, marginTop: '2px' }}>
+                            {product.variants!.length} presentaciones
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <span style={{ color: 'var(--color-gold-light)', fontStyle: 'italic', fontSize: '11px' }}>
                         Bajo consulta
@@ -458,7 +612,7 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
             className="liquid-glass animate-rise"
             style={{
               width: '100%',
-              maxWidth: '680px',
+              maxWidth: '760px',
               maxHeight: '90vh',
               overflowY: 'auto',
               borderRadius: '8px',
@@ -511,20 +665,22 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                 </div>
               </div>
 
-              {/* Row 2: Presentation & Subtitle */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                    Presentación / Volumen (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={formVolume}
-                    onChange={(e) => setFormVolume(e.target.value)}
-                    placeholder="Ej. 100 ml, 80 ml, 50 ml"
-                    style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
-                  />
-                </div>
+              {/* Row 2: Presentation Mode, Subtitle & Alert Threshold */}
+              <div style={{ display: 'grid', gridTemplateColumns: useVariantSizes ? '1.6fr 0.8fr' : '1fr 1fr', gap: '16px' }}>
+                {!useVariantSizes && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                      Presentación / Volumen Único
+                    </label>
+                    <input
+                      type="text"
+                      value={formVolume}
+                      onChange={(e) => setFormVolume(e.target.value)}
+                      placeholder="Ej. 100 ml, 60 ml, 30 ml"
+                      style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
+                    />
+                  </div>
+                )}
                 <div>
                   <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
                     Subtítulo / Edición (Opcional)
@@ -537,49 +693,279 @@ export const AdminProducts: React.FC<AdminProductsProps> = ({
                     style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
                   />
                 </div>
+                {useVariantSizes && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                      Umbral Alerta Global
+                    </label>
+                    <input
+                      type="number"
+                      value={formThreshold}
+                      onChange={(e) => setFormThreshold(Number(e.target.value))}
+                      min={1}
+                      required
+                      style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
+                    />
+                  </div>
+                )}
               </div>
 
-              {/* Row 3: Commercial & Stock */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                    Precio COP (0 = Bajo consulta)
+              {/* Row 3: Tamanos y Variantes Multi-Presentacion (30 ml, 60 ml, 100 ml) */}
+              <div
+                style={{
+                  border: '1px solid rgba(198, 161, 91, 0.28)',
+                  backgroundColor: 'rgba(11, 11, 10, 0.55)',
+                  borderRadius: '6px',
+                  padding: '16px'
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: useVariantSizes ? '14px' : '0' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '12px', color: 'var(--color-ivory)', fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={useVariantSizes}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setUseVariantSizes(checked);
+                        if (checked && formVariants.length === 0) {
+                          setFormVariants(
+                            toVariantDrafts(
+                              buildStandardVariantsForProduct({
+                                id: editingProduct ? editingProduct.id : 'adara-new',
+                                priceCOP: typeof formPrice === 'number' && formPrice > 0 ? formPrice : null,
+                                stock: Number.isFinite(Number(formStock)) ? Math.max(0, Number(formStock)) : 0,
+                                threshold: Number.isFinite(Number(formThreshold)) ? Math.max(1, Number(formThreshold)) : 3
+                              })
+                            )
+                          );
+                        }
+                      }}
+                    />
+                    <span>Habilitar tamaños seleccionables en tarjeta ({STANDARD_FRAGRANCE_SIZES.join(' · ')})</span>
                   </label>
-                  <input
-                    type="number"
-                    value={formPrice}
-                    onChange={(e) => setFormPrice(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="0 o vacío"
-                    style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
-                  />
+
+                  {useVariantSizes && (
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={handleCompleteStandardSizes}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '4px',
+                          border: '1px solid var(--color-border-gold)',
+                          backgroundColor: 'rgba(198, 161, 91, 0.12)',
+                          color: 'var(--color-gold-light)',
+                          fontSize: '10.5px',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.08em',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        + Completar 30/60/100 ml
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleAddCustomVariantRow}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '4px',
+                          border: '1px solid var(--color-border)',
+                          backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                          color: 'var(--color-ivory)',
+                          fontSize: '10.5px',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.08em',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        + Otro tamaño
+                      </button>
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                    Stock Físico Inicial
-                  </label>
-                  <input
-                    type="number"
-                    value={formStock}
-                    onChange={(e) => setFormStock(Number(e.target.value))}
-                    min={0}
-                    required
-                    style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
-                    Umbral Alerta
-                  </label>
-                  <input
-                    type="number"
-                    value={formThreshold}
-                    onChange={(e) => setFormThreshold(Number(e.target.value))}
-                    min={1}
-                    required
-                    style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
-                  />
-                </div>
+
+                {useVariantSizes && (
+                  <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', minWidth: '480px' }}>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: '1fr 1.25fr 0.75fr 1fr 32px',
+                        gap: '8px',
+                        fontSize: '10px',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.08em',
+                        color: 'var(--color-text-tertiary)',
+                        paddingBottom: '4px',
+                        borderBottom: '1px solid rgba(255,255,255,0.06)'
+                      }}
+                    >
+                      <span>Tamaño</span>
+                      <span>Precio COP</span>
+                      <span>Stock</span>
+                      <span>Visibilidad</span>
+                      <span aria-hidden="true" />
+                    </div>
+
+                    {formVariants.map((variant, idx) => (
+                      <div
+                        key={variant.id}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1fr 1.25fr 0.75fr 1fr 32px',
+                          gap: '8px',
+                          alignItems: 'center'
+                        }}
+                      >
+                        <input
+                          type="text"
+                          value={variant.volume}
+                          onChange={(e) => handleUpdateVariantField(idx, 'volume', e.target.value)}
+                          placeholder="30 ml"
+                          required
+                          aria-label={`Tamaño presentación ${idx + 1}`}
+                          style={{ width: '100%', padding: '8px 10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '12.5px' }}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={variant.priceCOP}
+                          onChange={(e) =>
+                            handleUpdateVariantField(
+                              idx,
+                              'priceCOP',
+                              e.target.value === '' ? '' : Number(e.target.value)
+                            )
+                          }
+                          placeholder="0 = Bajo consulta"
+                          aria-label={`Precio COP ${variant.volume || idx + 1}`}
+                          style={{ width: '100%', padding: '8px 10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '12.5px' }}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={variant.stock}
+                          onChange={(e) => handleUpdateVariantField(idx, 'stock', Number(e.target.value))}
+                          aria-label={`Stock ${variant.volume || idx + 1}`}
+                          style={{ width: '100%', padding: '8px 10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '12.5px' }}
+                        />
+                        <select
+                          value={variant.status}
+                          onChange={(e) =>
+                            handleUpdateVariantField(
+                              idx,
+                              'status',
+                              e.target.value as ProductVariantItem['status']
+                            )
+                          }
+                          aria-label={`Estado ${variant.volume || idx + 1}`}
+                          style={{ width: '100%', padding: '8px 6px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '11.5px' }}
+                        >
+                          <option value="active">Activo en tarjeta</option>
+                          <option value="sold-out">Agotado</option>
+                          <option value="paused">Oculto (Pausado)</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveVariantRow(idx)}
+                          disabled={formVariants.length <= 1}
+                          title={formVariants.length <= 1 ? 'Mantén al menos 1 presentación o desactiva multi-tamaño' : 'Eliminar presentación'}
+                          style={{
+                            width: '32px',
+                            height: '34px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            borderRadius: '4px',
+                            border: '1px solid rgba(255,255,255,0.08)',
+                            backgroundColor: 'rgba(255,255,255,0.03)',
+                            color: formVariants.length <= 1 ? 'var(--color-text-tertiary)' : 'var(--color-danger)',
+                            cursor: formVariants.length <= 1 ? 'not-allowed' : 'pointer',
+                            opacity: formVariants.length <= 1 ? 0.4 : 1
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    ))}
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        flexWrap: 'wrap',
+                        gap: '8px',
+                        paddingTop: '8px',
+                        borderTop: '1px solid rgba(255,255,255,0.06)',
+                        fontSize: '11px',
+                        color: 'var(--color-text-secondary)'
+                      }}
+                    >
+                      <span>
+                        Stock total consolidado:{' '}
+                        <strong style={{ color: 'var(--color-ivory)' }}>
+                          {formVariants.reduce((sum, v) => sum + (Number.isFinite(v.stock) ? Math.max(0, v.stock) : 0), 0)} uds
+                        </strong>
+                      </span>
+                      <span>
+                        {(() => {
+                          const priced = formVariants
+                            .filter((v) => v.status !== 'paused' && typeof v.priceCOP === 'number' && v.priceCOP > 0)
+                            .map((v) => Number(v.priceCOP));
+                          return priced.length > 0
+                            ? `Visible en tienda: Desde ${formatCOP(Math.min(...priced))}`
+                            : 'Visible en tienda: Bajo consulta';
+                        })()}
+                      </span>
+                    </div>
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* Row 3b: Flat Commercial & Stock (only when multi-size variants disabled) */}
+              {!useVariantSizes && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                      Precio COP (0 = Bajo consulta)
+                    </label>
+                    <input
+                      type="number"
+                      value={formPrice}
+                      onChange={(e) => setFormPrice(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="0 o vacío"
+                      style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                      Stock Físico Inicial
+                    </label>
+                    <input
+                      type="number"
+                      value={formStock}
+                      onChange={(e) => setFormStock(Number(e.target.value))}
+                      min={0}
+                      required
+                      style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--color-text-secondary)', marginBottom: '6px' }}>
+                      Umbral Alerta
+                    </label>
+                    <input
+                      type="number"
+                      value={formThreshold}
+                      onChange={(e) => setFormThreshold(Number(e.target.value))}
+                      min={1}
+                      required
+                      style={{ width: '100%', padding: '10px', backgroundColor: '#111', border: '1px solid var(--color-border)', borderRadius: '4px', color: '#fff', fontSize: '13px' }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Row 4: Specialty, Family & Intensity */}
               <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.4fr 1fr', gap: '16px' }}>

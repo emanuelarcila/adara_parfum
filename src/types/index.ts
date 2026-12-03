@@ -51,9 +51,16 @@ export interface ShowroomOriginRect {
  * Volúmenes y presentaciones físicas de fragancias disponibles comercialmente.
  *
  * @remarks
- * Las medidas estándar son 30 ml (formato viaje / decant oficial), 50 ml y 100 ml (frasco monolito).
+ * Las medidas estándar del catálogo son 30 ml (formato decant / viaje), 60 ml (edición signature) y 100 ml (frasco completo).
  */
-export type ProductVolume = '30ml' | '50ml' | '100ml' | (string & {});
+export type ProductVolume =
+  | '30ml'
+  | '60ml'
+  | '100ml'
+  | '30 ml'
+  | '60 ml'
+  | '100 ml'
+  | (string & {});
 
 // ============================================================================
 // SECCIÓN 2: PRODUCTOS Y VARIANTES MULTI-PRESENTACIÓN

@@ -338,7 +338,7 @@ h1, h2, h3, h4, h5, h6 {
   display: none !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 960px) {
   .desktop-nav {
     display: none !important;
   }
@@ -352,6 +352,12 @@ h1, h2, h3, h4, h5, h6 {
     grid-template-columns: auto 1fr auto !important;
     gap: 10px !important;
   }
+  .mobile-nav-dropdown {
+    display: block !important;
+  }
+}
+
+@media (max-width: 768px) {
   .navbar-actions {
     gap: 6px !important;
   }
@@ -369,9 +375,6 @@ h1, h2, h3, h4, h5, h6 {
   }
   .cart-btn-label {
     display: none !important;
-  }
-  .mobile-nav-dropdown {
-    display: block !important;
   }
 }
 
@@ -1106,13 +1109,15 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .adara-showroom-specialty-tabs {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px 18px;
+  gap: 8px clamp(14px, 2vw, 22px);
   flex-wrap: wrap;
 }
 
 .adara-showroom-specialty-tab {
+  display: inline-flex;
+  align-items: center;
   background: transparent;
   border: none;
   border-bottom: 1px solid transparent;
@@ -1123,9 +1128,21 @@ h1, h2, h3, h4, h5, h6 {
   text-transform: uppercase;
   font-weight: 500;
   color: #9a9389;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.22s ease, border-color 0.22s ease;
 }
 
+.adara-showroom-specialty-tab:hover,
+.adara-showroom-specialty-tab:focus-visible {
+  color: var(--color-ivory);
+}
+
+.adara-showroom-specialty-tab.is-active,
+.adara-showroom-specialty-tab[aria-current='page'],
 .adara-showroom-specialty-tab[aria-selected='true'] {
   color: var(--color-gold);
   font-weight: 600;
@@ -1330,7 +1347,10 @@ h1, h2, h3, h4, h5, h6 {
   [role="tab"],
   [role="radio"],
   .adara-showroom-vault-trigger,
-  .adara-showroom-niche-trigger {
+  .adara-showroom-niche-trigger,
+  .adara-showroom-card-size-btn,
+  .adara-showroom-specialty-tab,
+  .adara-showroom-back-btn {
     -webkit-tap-highlight-color: transparent !important;
   }
   a,
@@ -1340,6 +1360,8 @@ h1, h2, h3, h4, h5, h6 {
   [role="radio"],
   .adara-showroom-vault-trigger,
   .adara-showroom-niche-trigger,
+  .adara-showroom-card-size-btn,
+  .adara-showroom-specialty-tab,
   .adara-showroom-back-btn,
   .adara-showroom-filter-tab {
     -webkit-user-select: none;
@@ -1348,10 +1370,11 @@ h1, h2, h3, h4, h5, h6 {
   }
   .adara-showroom-vault-trigger,
   .adara-showroom-niche-trigger,
+  .adara-showroom-card-size-btn,
   .adara-showroom-back-btn,
   .adara-showroom-variant-btn,
   .modal-action-btn {
-    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, border-color 0.22s ease, background-color 0.22s ease;
   }
   .adara-showroom-vault-trigger:active,
   .adara-showroom-niche-trigger:active {
@@ -1359,6 +1382,7 @@ h1, h2, h3, h4, h5, h6 {
     opacity: 0.94;
   }
   .adara-showroom-back-btn:active,
+  .adara-showroom-card-size-btn:active,
   .adara-showroom-variant-btn:active,
   .modal-action-btn:active {
     transform: scale(0.98);
@@ -1426,6 +1450,64 @@ h1, h2, h3, h4, h5, h6 {
   letter-spacing: 0.08em;
   color: #9a9389;
   margin: 0;
+}
+
+/* Selector directo de tamaños (30 ml · 60 ml · 100 ml) en cada tarjeta */
+.adara-showroom-card-sizes {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 0 2px;
+  width: 100%;
+}
+
+.adara-showroom-card-size-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 78px;
+  min-height: 29px;
+  padding: 0 6px;
+  border-radius: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(16, 15, 13, 0.88);
+  color: #a9a196;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.22s ease, background-color 0.22s ease, color 0.22s ease, transform 0.22s ease;
+}
+
+.adara-showroom-card-size-btn:hover {
+  border-color: rgba(198, 161, 91, 0.45);
+  color: var(--color-ivory);
+}
+
+.adara-showroom-card-size-btn.is-selected {
+  border-color: var(--color-gold);
+  background: rgba(198, 161, 91, 0.15);
+  color: var(--color-ivory);
+  font-weight: 600;
+}
+
+.adara-showroom-card-size-btn.is-sold-out {
+  opacity: 0.56;
+}
+
+.adara-showroom-card-size-btn.is-sold-out.is-selected {
+  opacity: 0.85;
+  border-style: dashed;
+}
+
+.adara-showroom-card-size-btn:focus-visible {
+  outline: 1px solid var(--color-gold-light);
+  outline-offset: 2px;
 }
 
 /* Zócalo inferior monumental sobre el piso de basalto */
@@ -1510,12 +1592,30 @@ h1, h2, h3, h4, h5, h6 {
   .adara-showroom-caption-meta {
     font-size: 10px;
   }
+  .adara-showroom-card-sizes {
+    gap: 4px;
+    margin-top: 6px;
+    padding: 0;
+  }
+  .adara-showroom-card-size-btn {
+    min-height: 28px;
+    padding: 0 3px;
+    font-size: 9.5px;
+    letter-spacing: 0.03em;
+  }
   .adara-showroom-filter-list {
     gap: 2px 12px;
   }
   .adara-showroom-filter-tab {
     font-size: 9.5px;
     letter-spacing: 0.1em;
+  }
+  .adara-showroom-specialty-tabs {
+    gap: 4px 12px;
+  }
+  .adara-showroom-specialty-tab {
+    font-size: 10px;
+    letter-spacing: 0.11em;
   }
 }
 
@@ -1823,5 +1923,481 @@ h1, h2, h3, h4, h5, h6 {
   .adara-showroom-bottle-vessel.is-emerged {
     transform: none !important;
     filter: none !important;
+  }
+  .adara-buy-cta,
+  .adara-buy-cta::after,
+  .adara-buy-cta-sheen::before,
+  .adara-buy-cta-check,
+  .adara-buy-spark,
+  .adara-price-tick,
+  .adara-sale-alert,
+  .adara-sale-alert-dot,
+  .adara-sale-alert-progress {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ==========================================================================
+   9. CTA CINÉTICA DE COMPRA (FOCO MAGNÉTICO + CHISPAS + DETONACIÓN)
+   ========================================================================== */
+@keyframes adaraGoldSheenSweep {
+  0%, 48% {
+    transform: translateX(-165%) skewX(-24deg);
+    opacity: 0;
+  }
+  58% {
+    opacity: 0.86;
+  }
+  80% {
+    opacity: 0.62;
+  }
+  100% {
+    transform: translateX(270%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes adaraBuyAuraPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.34;
+  }
+  50% {
+    transform: scale(1.035, 1.16);
+    opacity: 0.8;
+  }
+}
+
+@keyframes adaraBuyHeartbeat {
+  0%, 72%, 100% {
+    transform: scale(1);
+  }
+  80% {
+    transform: scale(1.022);
+  }
+  87% {
+    transform: scale(0.996);
+  }
+  94% {
+    transform: scale(1.012);
+  }
+}
+
+@keyframes adaraBuyDetonate {
+  0% {
+    transform: scale(0.93);
+  }
+  32% {
+    transform: scale(1.06);
+  }
+  66% {
+    transform: scale(0.985);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes adaraBuyShockwave {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.94;
+  }
+  100% {
+    transform: scale(1.14, 1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes adaraBuySparkBurst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.35) rotate(0deg);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--sx, 0px)), calc(-50% + var(--sy, 0px))) scale(1.15) rotate(var(--sr, 45deg));
+    opacity: 0;
+  }
+}
+
+@keyframes adaraBuyCheckPop {
+  0% {
+    transform: scale(0.45) rotate(-18deg);
+    opacity: 0;
+  }
+  62% {
+    transform: scale(1.24) rotate(4deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes adaraPriceTick {
+  0% {
+    transform: translateY(3px) scale(0.96);
+    opacity: 0.65;
+  }
+  60% {
+    transform: translateY(-1px) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+.adara-price-tick {
+  animation: adaraPriceTick 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes adaraChipPop {
+  0% {
+    transform: scale(0.92);
+  }
+  55% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.adara-showroom-card-size-btn.is-selected,
+.adara-showroom-variant-btn[aria-checked='true'] {
+  animation: adaraChipPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.adara-qty-btn {
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease, background-color 0.18s ease !important;
+}
+
+.adara-qty-btn:not(:disabled):hover {
+  color: var(--color-gold-light) !important;
+  background-color: rgba(198, 161, 91, 0.1) !important;
+}
+
+.adara-qty-btn:not(:disabled):active {
+  transform: scale(0.86);
+}
+
+.adara-buy-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: visible;
+  transform-style: preserve-3d;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.adara-buy-cta.is-ready:not(.is-basic) {
+  background-image: linear-gradient(125deg, #b89149 0%, #e4c887 48%, #c6a15b 100%);
+  will-change: transform;
+  animation: adaraBuyHeartbeat 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.adara-buy-cta.is-ready.is-detonated:not(.is-basic) {
+  background-image: none;
+  animation: adaraBuyDetonate 0.54s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.adara-buy-cta.is-ready:not(.is-basic)::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 1px solid rgba(229, 200, 140, 0.85);
+  pointer-events: none;
+  z-index: -1;
+  animation: adaraBuyAuraPulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.adara-buy-cta.is-ready.is-detonated:not(.is-basic)::after {
+  border-color: rgba(110, 231, 183, 0.95);
+  border-width: 1.5px;
+  animation: adaraBuyShockwave 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.adara-buy-cta-spotlight {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  background: radial-gradient(
+    circle 92px at var(--cta-mx, 50%) var(--cta-my, 50%),
+    rgba(255, 251, 236, 0.42) 0%,
+    transparent 74%
+  );
+  transition: opacity 0.22s ease;
+}
+
+.adara-buy-cta-sheen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.adara-buy-cta-sheen::before {
+  content: '';
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 46%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 250, 235, 0.56) 50%,
+    transparent 100%
+  );
+  transform: translateX(-165%) skewX(-24deg);
+  animation: adaraGoldSheenSweep 2.7s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.adara-buy-cta-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.adara-buy-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  background: #fdf6e4;
+  border: 1px solid #e5c378;
+  transform-origin: center;
+  clip-path: polygon(50% 0%, 66% 34%, 100% 50%, 66% 66%, 50% 100%, 34% 66%, 0% 50%, 34% 34%);
+  animation: adaraBuySparkBurst 0.62s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.adara-buy-cta-icon,
+.adara-buy-cta-check,
+.adara-buy-cta-label,
+.adara-buy-cta-arrow {
+  position: relative;
+  z-index: 1;
+}
+
+.adara-buy-cta-icon,
+.adara-buy-cta-arrow {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.adara-buy-cta-check {
+  animation: adaraBuyCheckPop 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .adara-buy-cta.is-ready:hover:not(:disabled) {
+    animation: none;
+    transform: perspective(640px) rotateX(var(--cta-rx, 0deg)) rotateY(var(--cta-ry, 0deg)) translateY(-2px) scale(1.018);
+    box-shadow: 0 14px 32px -6px rgba(198, 161, 91, 0.52);
+  }
+  .adara-buy-cta.is-ready:hover:not(:disabled) .adara-buy-cta-spotlight {
+    opacity: 1;
+  }
+  .adara-buy-cta.is-ready:hover:not(:disabled) .adara-buy-cta-icon {
+    transform: scale(1.14) rotate(-8deg);
+  }
+  .adara-buy-cta.is-ready:hover:not(:disabled) .adara-buy-cta-arrow {
+    transform: translateX(5px);
+  }
+}
+
+.adara-buy-cta.is-ready:active:not(:disabled) {
+  animation: none;
+  transform: scale(0.955);
+}
+
+/* ==========================================================================
+   10. VENTANA SUPERIOR DERECHA DE VENTA CONFIRMADA (CADA 4 MIN / USUARIO)
+   ========================================================================== */
+@keyframes adaraSaleAlertEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, -8px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes adaraSaleDotPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.55);
+    opacity: 0.45;
+  }
+}
+
+@keyframes adaraSaleProgressDrain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.adara-sale-alert {
+  position: fixed;
+  top: 102px;
+  right: var(--page-gutter);
+  z-index: 45;
+  width: min(344px, calc(100vw - 24px));
+  border-radius: 6px;
+  border: 1px solid rgba(198, 161, 91, 0.36);
+  border-left: 3px solid var(--color-gold);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78), 0 0 24px -10px rgba(198, 161, 91, 0.32);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-start;
+  animation: adaraSaleAlertEnter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.adara-sale-alert.is-specialty {
+  top: 162px;
+}
+
+.adara-sale-alert.is-basic {
+  animation: none;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+}
+
+.adara-sale-alert-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px 14px 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.adara-sale-alert-thumb {
+  width: 42px;
+  height: 50px;
+  flex-shrink: 0;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid rgba(198, 161, 91, 0.3);
+  background: #0b0b0a;
+}
+
+.adara-sale-alert-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.adara-sale-alert-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+  margin-bottom: 3px;
+}
+
+.adara-sale-alert-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--color-gold);
+  animation: adaraSaleDotPulse 1.8s ease-in-out infinite;
+}
+
+.adara-sale-alert-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-ivory);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adara-sale-alert-meta {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--color-text-secondary);
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.adara-sale-alert-close {
+  background: none;
+  border: none;
+  color: var(--color-text-tertiary);
+  min-width: 36px;
+  min-height: 36px;
+  margin-top: 4px;
+  margin-right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.adara-sale-alert-close:hover {
+  color: var(--color-ivory);
+}
+
+.adara-sale-alert-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-gold-deep), var(--color-gold-light));
+  transform-origin: left center;
+  animation: adaraSaleProgressDrain linear forwards;
+  pointer-events: none;
+}
+
+@media (max-width: 639px) {
+  .adara-sale-alert {
+    top: 84px;
+    right: 12px;
+    width: min(296px, calc(100vw - 24px));
+  }
+  .adara-sale-alert.is-specialty {
+    top: 140px;
+  }
+  .adara-sale-alert-body {
+    padding: 10px 8px 11px 10px;
+    gap: 10px;
+  }
+  .adara-sale-alert-thumb {
+    width: 38px;
+    height: 46px;
   }
 }

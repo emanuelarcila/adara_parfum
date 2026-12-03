@@ -9,7 +9,11 @@ import {
   isPricedVariant
 } from '../../types';
 import { formatCOP } from '../../data/mockData';
-import { resolveProductSpecialty } from '../../services/productCatalogService';
+import {
+  getVisibleProductVariants,
+  resolveDefaultSelectableVariant,
+  resolveProductSpecialty
+} from '../../services/productCatalogService';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 import {
   buildShowroomLightingVariables,
@@ -18,7 +22,8 @@ import {
   splitEditorialAccentTitle
 } from './showroom/showroomAtmosphere';
 import { ShowroomFragranceFrame } from './showroom/ShowroomFragranceFrame';
-import { ArrowLeft, Plus, Minus, ShoppingBag } from 'lucide-react';
+import { LuxuryBuyButton } from '../common/LuxuryBuyButton';
+import { ArrowLeft, Plus, Minus, ShoppingBag, Check } from 'lucide-react';
 
 /**
  * Propiedades del modal de cámara inmersiva y ficha olfativa de la fragancia.
@@ -28,6 +33,8 @@ interface ProductDetailModalProps {
   product: Product | null;
   /** Coordenadas del nicho origen para ejecutar la transición espacial con aumento. */
   originRect?: ShowroomOriginRect | null;
+  /** Identificador de la presentación preseleccionada desde la tarjeta del showroom. */
+  initialVariantId?: string | null;
   /** Disparador para cerrar el detalle (clic, Escape o retorno a galería). */
   onClose: () => void;
   /** Disparador para agregar la cantidad y variante seleccionada al carrito de compras. */
@@ -63,6 +70,7 @@ function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
   originRect = null,
+  initialVariantId = null,
   onClose,
   onAddToCart
 }) => {
@@ -81,6 +89,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const wasOpenRef = useRef<boolean>(false);
   const closingRef = useRef<boolean>(false);
   const closeTimerRef = useRef<number | null>(null);
+  const addedFeedbackTimerRef = useRef<number | null>(null);
   const variantRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -232,19 +241,21 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     };
   }, [isOpen, product?.id, visual.desktopPassthrough, visual.sourceProfile, visual.useScrollReveal]);
 
-  // Inicializar presentación y anuncio accesible al cambiar de fragancia
+  // Inicializar presentación y anuncio accesible al cambiar de fragancia o tamaño preseleccionado
   useEffect(() => {
     setProductQuantity(1);
     setIsAddedFeedbackActive(false);
 
-    if (product && Array.isArray(product.variants) && product.variants.length > 0) {
-      const firstPurchasable = product.variants.find(isPurchasableVariant);
-      setSelectedVariantId(firstPurchasable ? firstPurchasable.id : product.variants[0].id);
-    } else {
-      setSelectedVariantId(null);
-    }
-    setLiveAnnouncement(product ? `Ficha abierta: ${product.name}` : '');
-  }, [product]);
+    const defaultVariant = resolveDefaultSelectableVariant(product, initialVariantId);
+    setSelectedVariantId(defaultVariant ? defaultVariant.id : null);
+    setLiveAnnouncement(
+      product
+        ? defaultVariant
+          ? `Ficha abierta: ${product.name}, presentación ${defaultVariant.volume}`
+          : `Ficha abierta: ${product.name}`
+        : ''
+    );
+  }, [product, initialVariantId]);
 
   // Captura de foco de origen y restauración exacta al regresar sin alterar scrollY
   useEffect(() => {
@@ -382,13 +393,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     };
   }, [isOpen]);
 
-  const variantsList = useMemo(
-    () =>
-      product && Array.isArray(product.variants)
-        ? product.variants.filter((v): v is ProductVariantItem => Boolean(v && typeof v === 'object' && v.id))
-        : [],
-    [product]
-  );
+  const variantsList = useMemo(() => getVisibleProductVariants(product), [product]);
 
   const handleVariantKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
@@ -410,6 +415,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     },
     [variantsList]
   );
+
+  useEffect(() => {
+    return () => {
+      if (addedFeedbackTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(addedFeedbackTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!product) return null;
 
@@ -450,11 +463,20 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     if (!isEligibleForPurchase) return;
     const qtyToAdd = Math.min(productQuantity, maximumAvailableStock);
     onAddToCart(product, qtyToAdd, activeSelectedVariant || undefined);
+    if (addedFeedbackTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(addedFeedbackTimerRef.current);
+      addedFeedbackTimerRef.current = null;
+    }
     setIsAddedFeedbackActive(true);
     setLiveAnnouncement(
       `${product.name}${activeSelectedVariant ? ` ${activeSelectedVariant.volume}` : ''} agregado a la bolsa`
     );
-    setTimeout(() => setIsAddedFeedbackActive(false), 1400);
+    if (typeof window !== 'undefined') {
+      addedFeedbackTimerRef.current = window.setTimeout(() => {
+        setIsAddedFeedbackActive(false);
+        addedFeedbackTimerRef.current = null;
+      }, 1400);
+    }
   };
 
   const backdropModeClass = isBasic
@@ -673,7 +695,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                 )}
               </div>
 
-              {/* Selector accesible de presentación / volumen (30 ml, 50 ml, 100 ml) */}
+              {/* Selector accesible de presentación / volumen (30 ml, 60 ml, 100 ml) */}
               {hasVariants && (
                 <div style={{ marginBottom: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
@@ -788,21 +810,46 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       color: '#9a9389'
                     }}
                   >
-                    {activeSelectedVariant ? `Total ${activeSelectedVariant.volume} COP` : 'Total COP'}
+                    {activeSelectedVariant ? `Precio ${activeSelectedVariant.volume} COP` : 'Precio COP'}
                   </span>
-                  <p
-                    className="modal-action-bar-price"
+                  <div
                     style={{
-                      fontSize: isProductOrVariantPriced ? '22px' : '17px',
-                      fontWeight: 600,
-                      color: isProductOrVariantPriced ? 'var(--color-ivory)' : 'var(--color-gold-light)',
-                      margin: 0
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      flexWrap: 'wrap',
+                      gap: '8px'
                     }}
                   >
-                    {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number'
-                      ? formatCOP(activeUnitPriceCOP * productQuantity)
-                      : 'Bajo consulta'}
-                  </p>
+                    <p
+                      key={`unit-${activeSelectedVariant?.id || 'base'}`}
+                      className={`modal-action-bar-price${isBasic ? '' : ' adara-price-tick'}`}
+                      style={{
+                        fontSize: isProductOrVariantPriced ? '22px' : '17px',
+                        fontWeight: 600,
+                        color: isProductOrVariantPriced ? 'var(--color-ivory)' : 'var(--color-gold-light)',
+                        margin: 0
+                      }}
+                    >
+                      {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number'
+                        ? formatCOP(activeUnitPriceCOP)
+                        : 'Bajo consulta'}
+                    </p>
+                    {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number' && productQuantity > 1 && (
+                      <span
+                        key={`sub-${productQuantity}-${activeSelectedVariant?.id || 'base'}`}
+                        data-testid="modal-quantity-subtotal"
+                        className={isBasic ? undefined : 'adara-price-tick'}
+                        style={{
+                          fontSize: '15px',
+                          fontWeight: 600,
+                          color: 'var(--color-gold-light)',
+                          whiteSpace: 'nowrap'
+                        }}
+                      >
+                        ({formatCOP(activeUnitPriceCOP * productQuantity)})
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="adara-showroom-detail-action-controls">
@@ -824,6 +871,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       type="button"
                       disabled={!isEligibleForPurchase || productQuantity <= 1}
                       onClick={() => setProductQuantity(Math.max(1, productQuantity - 1))}
+                      className="adara-qty-btn"
                       style={{
                         minWidth: '40px',
                         minHeight: '42px',
@@ -854,6 +902,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       type="button"
                       disabled={!isEligibleForPurchase || productQuantity >= maximumAvailableStock}
                       onClick={() => setProductQuantity(Math.min(maximumAvailableStock, productQuantity + 1))}
+                      className="adara-qty-btn"
                       style={{
                         minWidth: '40px',
                         minHeight: '42px',
@@ -875,11 +924,14 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     </button>
                   </div>
 
-                  <button
+                  <LuxuryBuyButton
                     type="button"
                     disabled={!isEligibleForPurchase}
                     onClick={handleAddToCartAction}
-                    data-cursor={isEligibleForPurchase ? 'AÑADIR' : undefined}
+                    ready={isEligibleForPurchase}
+                    detonated={isAddedFeedbackActive}
+                    basicMode={isBasic}
+                    cursorLabel="AÑADIR"
                     className="modal-action-btn"
                     style={{
                       minHeight: '44px',
@@ -904,8 +956,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       transition: visual.buttonTransition
                     }}
                   >
-                    {isEligibleForPurchase && <ShoppingBag size={15} aria-hidden="true" />}
-                    <span>
+                    {isEligibleForPurchase &&
+                      (isAddedFeedbackActive ? (
+                        <Check size={16} className="adara-buy-cta-check" aria-hidden="true" />
+                      ) : (
+                        <ShoppingBag size={15} className="adara-buy-cta-icon" aria-hidden="true" />
+                      ))}
+                    <span className="adara-buy-cta-label">
                       {isEligibleForPurchase
                         ? isAddedFeedbackActive
                           ? '¡Agregado!'
@@ -914,7 +971,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                         ? 'Bajo Consulta'
                         : 'Agotado'}
                     </span>
-                  </button>
+                  </LuxuryBuyButton>
                 </div>
               </div>
             </div>

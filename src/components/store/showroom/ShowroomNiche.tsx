@@ -1,6 +1,11 @@
-import React, { useRef } from 'react';
-import { Product, ShowroomOriginRect } from '../../../types';
-import { getProductCommercialSummary } from '../../../services/productCatalogService';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Product, ShowroomOriginRect, isPricedVariant } from '../../../types';
+import { formatCOP } from '../../../data/mockData';
+import {
+  getProductCommercialSummary,
+  getVisibleProductVariants,
+  resolveDefaultSelectableVariant
+} from '../../../services/productCatalogService';
 import {
   buildShowroomLightingVariables,
   FragranceAtmosphereTokens,
@@ -22,7 +27,11 @@ interface ShowroomNicheProps {
   isActiveOrigin?: boolean;
   /** True cuando otro perfume está abierto y esta tarjeta retrocede a segundo plano. */
   isDimmedBackground?: boolean;
-  onInspect: (product: Product, originRect?: ShowroomOriginRect | null) => void;
+  onInspect: (
+    product: Product,
+    originRect?: ShowroomOriginRect | null,
+    initialVariantId?: string | null
+  ) => void;
 }
 
 /**
@@ -46,14 +55,49 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
   onInspect
 }) => {
   const cavityRef = useRef<HTMLDivElement | null>(null);
-  const { isPriced, isAvailable, priceDisplay } = summary;
+  const sizeRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const visibleVariants = useMemo(() => getVisibleProductVariants(product), [product]);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
+    () => resolveDefaultSelectableVariant(product)?.id ?? null
+  );
+
+  useEffect(() => {
+    if (visibleVariants.length === 0) {
+      setSelectedVariantId(null);
+      return;
+    }
+    setSelectedVariantId((current) => {
+      if (current && visibleVariants.some((variant) => variant.id === current)) {
+        return current;
+      }
+      return resolveDefaultSelectableVariant(product)?.id ?? visibleVariants[0].id;
+    });
+  }, [product, visibleVariants]);
+
+  const activeVariant = useMemo(
+    () => visibleVariants.find((variant) => variant.id === selectedVariantId) ?? null,
+    [visibleVariants, selectedVariantId]
+  );
+
+  const isPriced = activeVariant ? isPricedVariant(activeVariant) : summary.isPriced;
+  const isAvailable = activeVariant
+    ? typeof activeVariant.stock === 'number' &&
+      activeVariant.stock > 0 &&
+      activeVariant.status === 'active'
+    : summary.isAvailable;
+  const activePriceText = activeVariant
+    ? isPriced
+      ? formatCOP(activeVariant.priceCOP!)
+      : 'Bajo consulta'
+    : summary.priceDisplay;
+
   const lightingVars = buildShowroomLightingVariables(atmosphere, visual);
   const { leading, accent } = splitEditorialAccentTitle(product.name);
 
-  const metaLine = !isAvailable ? `${priceDisplay} · Agotado` : priceDisplay;
+  const metaLine = !isAvailable ? `${activePriceText} · Agotado` : activePriceText;
   const accessibleLabel = `Explorar ${product.name}${
-    product.family ? `, familia ${product.family}` : ''
-  }, ${metaLine}`;
+    activeVariant ? ` (${activeVariant.volume})` : ''
+  }${product.family ? `, familia ${product.family}` : ''}, ${metaLine}`;
 
   const handleActivate = () => {
     const rect = cavityRef.current?.getBoundingClientRect();
@@ -65,7 +109,23 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
           height: rect.height
         }
       : null;
-    onInspect(product, originRect);
+    onInspect(product, originRect, activeVariant?.id ?? null);
+  };
+
+  const handleSizeKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (visibleVariants.length <= 1) return;
+    let nextIndex = -1;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      nextIndex = (index + 1) % visibleVariants.length;
+    } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      nextIndex = (index - 1 + visibleVariants.length) % visibleVariants.length;
+    }
+    if (nextIndex >= 0) {
+      event.preventDefault();
+      const target = visibleVariants[nextIndex];
+      setSelectedVariantId(target.id);
+      sizeRefs.current[nextIndex]?.focus();
+    }
   };
 
   return (
@@ -123,6 +183,43 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
           </p>
         </div>
       </button>
+
+      {visibleVariants.length > 0 && (
+        <div
+          className="adara-showroom-card-sizes"
+          role="radiogroup"
+          aria-label={`Tamaños disponibles para ${product.name}`}
+        >
+          {visibleVariants.map((variant, index) => {
+            const isSelected = variant.id === activeVariant?.id;
+            const variantPriced = isPricedVariant(variant);
+            const variantAvailable =
+              typeof variant.stock === 'number' && variant.stock > 0 && variant.status === 'active';
+
+            return (
+              <button
+                key={variant.id}
+                ref={(el) => {
+                  sizeRefs.current[index] = el;
+                }}
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                aria-label={`${product.name} ${variant.volume}${
+                  variantPriced ? `, ${formatCOP(variant.priceCOP!)}` : ', Bajo consulta'
+                }${!variantAvailable ? ' (Agotado)' : ''}`}
+                onClick={() => setSelectedVariantId(variant.id)}
+                onKeyDown={(e) => handleSizeKeyDown(e, index)}
+                className={`adara-showroom-card-size-btn${
+                  isSelected ? ' is-selected' : ''
+                }${!variantAvailable ? ' is-sold-out' : ''}`}
+              >
+                {variant.volume}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </article>
   );
 };

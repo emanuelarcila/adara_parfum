@@ -5,11 +5,22 @@
  * de la cabecera fija y evitando bloqueos de anclas `#` repetidas en navegadores móviles.
  */
 
+import { FragranceSpecialty } from '../types';
+import { buildUrlWithSpecialty } from '../services/productCatalogService';
+
 function computeFixedHeaderOffset(): number {
   if (typeof document === 'undefined') return 0;
   const header = document.querySelector('header');
   if (!header) return 0;
   return Math.max(0, Math.round(header.getBoundingClientRect().height));
+}
+
+export function getSpecialtyHref(specialty: FragranceSpecialty | null): string {
+  const href =
+    typeof window !== 'undefined' && window.location && typeof window.location.href === 'string'
+      ? window.location.href
+      : 'http://localhost/';
+  return buildUrlWithSpecialty(href, specialty);
 }
 
 export function scrollToPageTop(smooth: boolean): void {
