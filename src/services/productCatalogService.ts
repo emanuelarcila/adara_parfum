@@ -20,6 +20,44 @@ import { formatCOP, formatProductPrice } from '../data/mockData';
 
 export const FRAGRANCE_SPECIALTIES: readonly FragranceSpecialty[] = ['Diseñador', 'Árabes', 'Nicho'];
 
+export const SPECIALTY_SLUG_MAP: Record<FragranceSpecialty, string> = {
+  Diseñador: 'disenador',
+  Árabes: 'arabes',
+  Nicho: 'nicho'
+};
+
+/**
+ * Extrae la especialidad desde una cadena query (`?linea=arabes`) si coincide con una línea oficial.
+ */
+export function parseSpecialtyFromSearch(search: string): FragranceSpecialty | null {
+  if (typeof search !== 'string' || !search) return null;
+  const normalizedSearch = search.startsWith('?') ? search.slice(1) : search;
+  const params = new URLSearchParams(normalizedSearch);
+  return parseFragranceSpecialty(params.get('linea'));
+}
+
+/**
+ * Construye una URL relativa preservando el pathname y actualizando únicamente `?linea=...`.
+ */
+export function buildUrlWithSpecialty(
+  currentHref: string,
+  specialty: FragranceSpecialty | null
+): string {
+  try {
+    const parsed = new URL(currentHref, 'http://localhost');
+    if (specialty) {
+      parsed.searchParams.set('linea', SPECIALTY_SLUG_MAP[specialty]);
+    } else {
+      parsed.searchParams.delete('linea');
+    }
+    parsed.hash = '';
+    const qs = parsed.searchParams.toString();
+    return `${parsed.pathname}${qs ? `?${qs}` : ''}`;
+  } catch {
+    return specialty ? `?linea=${SPECIALTY_SLUG_MAP[specialty]}` : './';
+  }
+}
+
 const ARABIC_HOUSE_PATTERN =
   /\b(afnan|lattafa|armaf|al haramain|haramain|rasasi|swiss arabian|arabiyat|bharara|zimaya|dumont|maison alhambra|ajmal|khadlaj|paris corner|orientica|fragrance world|ahmed al maghribi|ard al zaafaran)\b/;
 const ARABIC_SCENT_SIGNAL_PATTERN =

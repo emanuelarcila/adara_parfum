@@ -5,6 +5,7 @@ import { createWhatsAppOrder } from '../../services/orderInventoryService';
 import { findProductVariant, resolveUnitPriceCOP, resolveAvailableStock } from '../../services/productCatalogService';
 import { ProductImage } from '../common/ProductImage';
 import { X, Plus, Minus, Trash2, ArrowRight, MessageSquare, ShieldCheck, Sparkles } from 'lucide-react';
+import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
  * Propiedades del cajón lateral (drawer) de la bolsa de compras.
@@ -95,6 +96,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onClearCart,
   onInitiateWhatsAppOrder
 }) => {
+  const { desktopPassthrough, profile } = useAdaptiveExperience();
+  const isBasicMobile = !desktopPassthrough && profile === 'BASIC';
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -163,39 +167,54 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       .join('\n');
 
     const rawMessage = `Hola ADARA PARFUM, deseo coordinar mi pedido:\n\n${orderLines}\n\n*Total Estimado:* ${formatCOP(subtotal)}\n\n¿Tienen disponibilidad para despacho inmediato?`;
-    window.open(
-      `https://wa.me/573000000000?text=${encodeURIComponent(rawMessage)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    const waUrl = `https://wa.me/573000000000?text=${encodeURIComponent(rawMessage)}`;
+    const popupWindow = window.open(waUrl, '_blank', 'noopener,noreferrer');
+    if (!popupWindow) {
+      window.location.href = waUrl;
+    }
   };
 
   return (
     <div
+      className={!desktopPassthrough && !isBasicMobile ? 'adara-fade-fast' : undefined}
       style={{
         position: 'fixed',
         inset: 0,
         zIndex: 1000,
         display: 'flex',
         justifyContent: 'flex-end',
-        backgroundColor: 'rgba(11, 11, 10, 0.75)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        transition: 'opacity 0.3s ease'
+        backgroundColor: desktopPassthrough
+          ? 'rgba(11, 11, 10, 0.75)'
+          : isBasicMobile
+          ? 'rgba(11, 11, 10, 0.92)'
+          : 'rgba(11, 11, 10, 0.86)',
+        backdropFilter: desktopPassthrough ? 'blur(8px)' : 'none',
+        WebkitBackdropFilter: desktopPassthrough ? 'blur(8px)' : 'none',
+        transition: desktopPassthrough ? 'opacity 0.3s ease' : undefined
       }}
       onClick={onClose}
     >
       <aside
-        className="liquid-glass animate-rise"
+        className={
+          desktopPassthrough
+            ? 'liquid-glass animate-rise'
+            : isBasicMobile
+            ? undefined
+            : 'adara-drawer-slide'
+        }
         style={{
           width: '100%',
           maxWidth: '460px',
           height: '100%',
           display: 'flex',
           flexDirection: 'column',
-          backgroundColor: 'rgba(17, 17, 15, 0.94)',
+          backgroundColor: desktopPassthrough
+            ? 'rgba(17, 17, 15, 0.94)'
+            : isBasicMobile
+            ? '#11110f'
+            : 'rgba(17, 17, 15, 0.98)',
           borderLeft: '1px solid var(--color-border-gold)',
-          boxShadow: '-20px 0 60px rgba(0, 0, 0, 0.8)',
+          boxShadow: desktopPassthrough || !isBasicMobile ? '-20px 0 60px rgba(0, 0, 0, 0.8)' : 'none',
           position: 'relative',
           padding: '32px 28px'
         }}

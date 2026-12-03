@@ -3,7 +3,6 @@ import { ArrowLeft, SlidersHorizontal } from 'lucide-react';
 import { FragranceSpecialty, Product, ShowroomOriginRect } from '../../types';
 import {
   CatalogSortOption,
-  FRAGRANCE_SPECIALTIES,
   extractUniqueOlfactiveFamilies,
   getProductCommercialSummary,
   matchesProductSearch,
@@ -31,6 +30,12 @@ interface StoreCollectionProps {
   searchQuery: string;
   /** ID de la fragancia actualmente abierta en detalle para enviar el resto a segundo plano. */
   activeProductId?: string | null;
+  /** Especialidad controlada cuando se navega hacia una página dedicada de línea. */
+  selectedSpecialty?: FragranceSpecialty | null;
+  /** Callback para abrir la página dedicada de una especialidad (`Diseñador`, `Árabes`, `Nicho`). */
+  onSelectSpecialty?: (specialty: FragranceSpecialty) => void;
+  /** Callback para regresar a la página principal de inicio. */
+  onBackToHome?: () => void;
   /** Disparador para abrir la cámara de detalle inmersiva con coordenada de origen FLIP. */
   onSelectProduct: (product: Product, originRect?: ShowroomOriginRect | null) => void;
   /** Mantenido por compatibilidad con el orquestador comercial raíz. */
@@ -54,10 +59,15 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   products,
   searchQuery,
   activeProductId = null,
+  selectedSpecialty: controlledSpecialty,
+  onSelectSpecialty,
+  onBackToHome,
   onSelectProduct,
   onAddToCart: _onAddToCart
 }) => {
-  const [selectedSpecialty, setSelectedSpecialty] = useState<FragranceSpecialty | null>(null);
+  const isControlledNavigation = controlledSpecialty !== undefined;
+  const [internalSpecialty, setInternalSpecialty] = useState<FragranceSpecialty | null>(null);
+  const selectedSpecialty = isControlledNavigation ? controlledSpecialty : internalSpecialty;
   const [selectedFamily, setSelectedFamily] = useState<string>('all');
   const [sortBy, setSortBy] = useState<CatalogSortOption>('featured');
   const [hasEnteredViewport, setHasEnteredViewport] = useState<boolean>(false);
@@ -66,6 +76,10 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   const sectionRef = useRef<HTMLElement | null>(null);
   const vaultRefs = useRef<Partial<Record<FragranceSpecialty, HTMLButtonElement | null>>>({});
   const lastEnteredSpecialtyRef = useRef<FragranceSpecialty | null>(null);
+
+  useEffect(() => {
+    setSelectedFamily('all');
+  }, [selectedSpecialty]);
 
   const { profile, desktopPassthrough, limits } = useAdaptiveExperience();
 
@@ -161,32 +175,47 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   }, [hasEnteredViewport, initialRevealSettled]);
 
   const scrollToCollectionHeaderIfScrolledPast = () => {
-    const sectionEl = sectionRef.current;
-    if (!sectionEl || typeof window === 'undefined') return;
-    const rect = sectionEl.getBoundingClientRect();
-    if (rect.top < -40 || rect.top > window.innerHeight * 0.55) {
-      const navOffset = 68;
-      const targetY = Math.max(0, window.scrollY + rect.top - navOffset);
-      window.scrollTo({
-        top: targetY,
-        behavior: visual.useScrollReveal ? 'smooth' : 'auto'
-      });
-    }
+    if (typeof window === 'undefined') return;
+    window.requestAnimationFrame(() => {
+      const sectionEl = sectionRef.current;
+      if (!sectionEl) return;
+      const rect = sectionEl.getBoundingClientRect();
+      if (rect.top < -40 || rect.top > window.innerHeight * 0.55) {
+        const navOffset = 68;
+        const targetY = Math.max(0, window.scrollY + rect.top - navOffset);
+        window.scrollTo({
+          top: targetY,
+          behavior: 'auto'
+        });
+      }
+    });
   };
 
   const handleOpenSpecialty = (specialty: FragranceSpecialty) => {
     lastEnteredSpecialtyRef.current = specialty;
-    setSelectedSpecialty(specialty);
     setSelectedFamily('all');
-    setRoomAnnouncement(`Vitrina ${specialty} abierta con ${countBySpecialty[specialty]} fragancias`);
+    setRoomAnnouncement(`Página Casa ${specialty} abierta con ${countBySpecialty[specialty]} fragancias`);
+
+    if (onSelectSpecialty) {
+      onSelectSpecialty(specialty);
+      return;
+    }
+
+    setInternalSpecialty(specialty);
     scrollToCollectionHeaderIfScrolledPast();
   };
 
   const handleReturnToVaults = () => {
-    const prevSpecialty = lastEnteredSpecialtyRef.current;
-    setSelectedSpecialty(null);
     setSelectedFamily('all');
-    setRoomAnnouncement('Mostrando las tres vitrinas principales: Diseñador, Árabes y Nicho');
+    setRoomAnnouncement('Regresando a la página de inicio con las tres vitrinas: Diseñador, Árabes y Nicho');
+
+    if (onBackToHome && selectedSpecialty !== null) {
+      onBackToHome();
+      return;
+    }
+
+    const prevSpecialty = lastEnteredSpecialtyRef.current;
+    setInternalSpecialty(null);
     scrollToCollectionHeaderIfScrolledPast();
 
     if (prevSpecialty) {
@@ -202,7 +231,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   );
 
   const shouldAnimateInitialReveal =
-    visual.useScrollReveal && hasEnteredViewport && !initialRevealSettled;
+    visual.desktopPassthrough && visual.useScrollReveal && hasEnteredViewport && !initialRevealSettled;
 
   const isCollectionReceded = Boolean(activeProductId);
   const secondPlaneClass = isCollectionReceded ? ' adara-showroom-second-plane' : '';
@@ -220,12 +249,14 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
     ? { leading: 'Resultados de', accent: 'Búsqueda' }
     : { leading: 'La', accent: 'Colección' };
 
+  const isDedicatedSpecialtyPage = selectedSpecialty !== null;
+
   return (
     <section
       id="coleccion"
       ref={sectionRef}
       aria-labelledby="showroom-collection-title"
-      className={visual.stageClassName}
+      className={`${visual.stageClassName}${isDedicatedSpecialtyPage ? ' adara-showroom-stage-standalone' : ''}`}
     >
       <div className="sr-only" aria-live="polite">
         {roomAnnouncement}
@@ -264,7 +295,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
           </>
         ) : (
           <>
-            {/* Barra superior de sala abierta: retorno a las 3 vitrinas + cambio rápido + orden */}
+            {/* Barra superior de navegación de la línea dedicada (regreso directo al inicio + orden) */}
             <div className={`adara-showroom-cornice adara-showroom-hall-cornice${secondPlaneClass}`}>
               <div className="adara-showroom-hall-nav">
                 {selectedSpecialty !== null && (
@@ -273,36 +304,18 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                     onClick={handleReturnToVaults}
                     className="adara-showroom-back-btn"
                     style={{ transition: visual.buttonTransition }}
-                    data-cursor="VITRINAS"
+                    data-cursor="INICIO"
                   >
                     <ArrowLeft size={14} aria-hidden="true" />
-                    <span>Volver a las 3 vitrinas</span>
+                    <span>{isControlledNavigation ? 'Volver al inicio' : 'Volver a las 3 vitrinas'}</span>
                   </button>
                 )}
 
-                <div
-                  className="adara-showroom-specialty-tabs"
-                  role="tablist"
-                  aria-label="Cambiar de especialidad en la misma página"
-                >
-                  {FRAGRANCE_SPECIALTIES.map((spec) => {
-                    const isActive = selectedSpecialty === spec;
-                    return (
-                      <button
-                        key={spec}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        onClick={() => handleOpenSpecialty(spec)}
-                        className="adara-showroom-specialty-tab"
-                        style={{ transition: visual.pillTransition }}
-                        data-cursor="SALA"
-                      >
-                        {spec} ({countBySpecialty[spec]})
-                      </button>
-                    );
-                  })}
-                </div>
+                {activeDescriptor && (
+                  <span className="adara-showroom-cornice-note">
+                    Línea {activeDescriptor.numeral} · {activeDescriptor.eyebrow}
+                  </span>
+                )}
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
@@ -359,7 +372,52 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
               </div>
             </div>
 
-            {/* Exhibición de todas las lociones de la especialidad seleccionada en la misma página */}
+            {/* Encabezado arquitectónico de página dedicada con filtros de esa única línea */}
+            {isDedicatedSpecialtyPage && (
+              <header className={`adara-showroom-page-header${secondPlaneClass}`}>
+                <div>
+                  <h1
+                    id="showroom-collection-title"
+                    style={{
+                      fontFamily: 'var(--font-display)',
+                      fontSize: 'clamp(2.25rem, 4.4vw, 3.6rem)',
+                      fontWeight: 400,
+                      lineHeight: 0.98,
+                      margin: 0,
+                      color: 'var(--color-ivory)'
+                    }}
+                  >
+                    {headingParts.leading}{' '}
+                    {headingParts.accent && (
+                      <em style={{ fontStyle: 'italic', color: 'var(--color-gold)' }}>{headingParts.accent}</em>
+                    )}
+                  </h1>
+                  <p
+                    style={{
+                      fontSize: '12.5px',
+                      color: '#9a9389',
+                      margin: '8px 0 0',
+                      letterSpacing: '0.02em'
+                    }}
+                  >
+                    {activeDescriptor
+                      ? `${activeDescriptor.tagline} · ${filteredProducts.length} ${
+                          filteredProducts.length === 1 ? 'fragancia de esta línea' : 'fragancias de esta línea'
+                        }`
+                      : ''}
+                  </p>
+                </div>
+
+                <ShowroomToolbar
+                  families={families}
+                  selectedFamily={selectedFamily}
+                  onSelectFamily={setSelectedFamily}
+                  visual={visual}
+                />
+              </header>
+            )}
+
+            {/* Exhibición de todas las lociones de la especialidad seleccionada */}
             {filteredProducts.length === 0 ? (
               <div
                 style={{
@@ -389,7 +447,9 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                     marginBottom: '22px'
                   }}
                 >
-                  Explora otra especialidad o regresa a las tres vitrinas principales.
+                  {selectedSpecialty
+                    ? 'Ajusta el filtro o regresa a la página de inicio para elegir otra línea.'
+                    : 'Explora otra especialidad o regresa a las tres vitrinas principales.'}
                 </p>
                 <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', flexWrap: 'wrap' }}>
                   {selectedFamily !== 'all' && (
@@ -428,13 +488,13 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                       cursor: 'pointer'
                     }}
                   >
-                    Volver a las 3 vitrinas
+                    {isControlledNavigation ? 'Volver al inicio' : 'Volver a las 3 vitrinas'}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="adara-showroom-grid adara-showroom-hall-grid">
-                {filteredProducts.map((product, index) => {
+                {filteredProducts.map((product) => {
                   const summary = getProductCommercialSummary(product);
                   const atmosphere = resolveFragranceAtmosphere(product);
 
@@ -445,8 +505,9 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                       summary={summary}
                       atmosphere={atmosphere}
                       visual={visual}
-                      revealDelayMs={index < 6 && visual.useScrollReveal ? index * 55 : 0}
-                      shouldAnimateReveal={visual.useScrollReveal}
+                      revealDelayMs={0}
+                      shouldAnimateReveal={false}
+                      isActiveOrigin={activeProductId === product.id}
                       isDimmedBackground={Boolean(activeProductId && activeProductId !== product.id)}
                       onInspect={onSelectProduct}
                     />
@@ -457,60 +518,58 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
           </>
         )}
 
-        {/* Zócalo inferior monumental sobre el piso de basalto */}
-        <footer className={`adara-showroom-plinth-bar${secondPlaneClass}`}>
-          <div>
-            <h2
-              id="showroom-collection-title"
-              style={{
-                fontFamily: 'var(--font-display)',
-                fontSize: 'clamp(2rem, 4vw, 3.25rem)',
-                fontWeight: 400,
-                lineHeight: 0.98,
-                margin: 0,
-                color: 'var(--color-ivory)'
-              }}
-            >
-              {headingParts.leading}{' '}
-              {headingParts.accent && (
-                <em style={{ fontStyle: 'italic', color: 'var(--color-gold)' }}>{headingParts.accent}</em>
-              )}
-            </h2>
-            <p
-              style={{
-                fontSize: '12px',
-                color: '#9a9389',
-                margin: '6px 0 0',
-                letterSpacing: '0.02em'
-              }}
-            >
-              {activeDescriptor
-                ? `${activeDescriptor.tagline} · ${filteredProducts.length} ${
-                    filteredProducts.length === 1 ? 'fragancia exhibida' : 'fragancias exhibidas'
-                  }`
-                : hasSearch
-                ? `${filteredProducts.length} ${
-                    filteredProducts.length === 1 ? 'coincidencia' : 'coincidencias'
-                  } en el catálogo oficial`
-                : `Diseñador, Árabes y Nicho · ${products.length} ${
-                    products.length === 1 ? 'creación' : 'creaciones'
-                  } en exhibición permanente`}
-            </p>
-          </div>
+        {/* Zócalo inferior en la vista de inicio o búsqueda global */}
+        {!isDedicatedSpecialtyPage && (
+          <footer className={`adara-showroom-plinth-bar${secondPlaneClass}`}>
+            <div>
+              <h2
+                id="showroom-collection-title"
+                style={{
+                  fontFamily: 'var(--font-display)',
+                  fontSize: 'clamp(2rem, 4vw, 3.25rem)',
+                  fontWeight: 400,
+                  lineHeight: 0.98,
+                  margin: 0,
+                  color: 'var(--color-ivory)'
+                }}
+              >
+                {headingParts.leading}{' '}
+                {headingParts.accent && (
+                  <em style={{ fontStyle: 'italic', color: 'var(--color-gold)' }}>{headingParts.accent}</em>
+                )}
+              </h2>
+              <p
+                style={{
+                  fontSize: '12px',
+                  color: '#9a9389',
+                  margin: '6px 0 0',
+                  letterSpacing: '0.02em'
+                }}
+              >
+                {hasSearch
+                  ? `${filteredProducts.length} ${
+                      filteredProducts.length === 1 ? 'coincidencia' : 'coincidencias'
+                    } en el catálogo oficial`
+                  : `Diseñador, Árabes y Nicho · ${products.length} ${
+                      products.length === 1 ? 'creación' : 'creaciones'
+                    } en exhibición permanente`}
+              </p>
+            </div>
 
-          {isHallExpanded ? (
-            <ShowroomToolbar
-              families={families}
-              selectedFamily={selectedFamily}
-              onSelectFamily={setSelectedFamily}
-              visual={visual}
-            />
-          ) : (
-            <span className="adara-showroom-plinth-hint">
-              Toca una bóveda de basalto para explorar sus lociones
-            </span>
-          )}
-        </footer>
+            {isHallExpanded ? (
+              <ShowroomToolbar
+                families={families}
+                selectedFamily={selectedFamily}
+                onSelectFamily={setSelectedFamily}
+                visual={visual}
+              />
+            ) : (
+              <span className="adara-showroom-plinth-hint">
+                Toca una línea para abrir su colección dedicada
+              </span>
+            )}
+          </footer>
+        )}
       </div>
     </section>
   );

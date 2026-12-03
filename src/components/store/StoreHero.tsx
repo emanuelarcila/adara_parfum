@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowDownRight, Sparkles } from 'lucide-react';
 import { resolveImageUrl } from '../../data/mockData';
+import { scrollToSectionById } from '../../lib/navigation';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
@@ -40,43 +41,40 @@ export const StoreHero: React.FC = () => {
     ? '#0b0b0a'
     : 'radial-gradient(ellipse at 70% 45%, #1f1d18 0%, #11110f 45%, #0b0b0a 85%)';
 
-  // Clases del marco visual del frasco: en escritorio conserva las clases originales intactas
+  // Clases del marco visual del frasco: en escritorio conserva animaciones; en móvil prioriza scroll fluido a 60+ FPS
   const frameClassName = desktopPassthrough
     ? 'liquid-glass-card animate-float hero-visual-frame'
     : [
         'liquid-glass-card hero-visual-frame',
-        allowCinematic ? 'animate-float' : '',
-        isBasicMobile ? 'adara-hero-frame-basic' : isBalancedMobile ? 'adara-hero-frame-balanced' : ''
+        isBasicMobile ? 'adara-hero-frame-basic' : 'adara-hero-frame-balanced'
       ]
         .filter(Boolean)
         .join(' ');
 
-  const frameBoxShadow = desktopPassthrough || allowDepth
+  const frameBoxShadow = desktopPassthrough
     ? '0 30px 80px -20px rgba(0, 0, 0, 0.9)'
-    : isBalancedMobile
-    ? '0 12px 30px -10px rgba(0, 0, 0, 0.78)'
-    : 'none';
+    : isBasicMobile
+    ? 'none'
+    : '0 14px 32px -12px rgba(0, 0, 0, 0.8)';
 
-  const ctaBoxShadow = desktopPassthrough || allowDepth
+  const ctaBoxShadow = desktopPassthrough
     ? '0 10px 30px rgba(198, 161, 91, 0.25)'
-    : isBalancedMobile
-    ? '0 6px 16px rgba(198, 161, 91, 0.16)'
-    : 'none';
+    : isBasicMobile
+    ? 'none'
+    : '0 6px 18px rgba(198, 161, 91, 0.18)';
 
   const ctaTransition = desktopPassthrough
     ? 'all 0.35s var(--ease-cinematic)'
     : isBasicMobile
     ? 'background-color 0.12s ease'
-    : allowCinematic
-    ? 'all 0.35s var(--ease-cinematic)'
-    : 'background-color 0.22s ease, transform 0.22s ease';
+    : 'background-color 0.18s ease, transform 0.18s ease';
 
-  const badgeBackdropFilter = desktopPassthrough || allowBlur ? 'blur(8px)' : 'none';
-  const badgeBackgroundColor = desktopPassthrough || allowBlur
+  const badgeBackdropFilter = desktopPassthrough ? 'blur(8px)' : 'none';
+  const badgeBackgroundColor = desktopPassthrough
     ? 'rgba(11, 11, 10, 0.7)'
     : isBasicMobile
     ? '#0b0b0a'
-    : 'rgba(11, 11, 10, 0.9)';
+    : 'rgba(11, 11, 10, 0.92)';
 
   return (
     <section
@@ -101,11 +99,11 @@ export const StoreHero: React.FC = () => {
             right: '5%',
             width: isAdaptiveMobile ? 'min(85vw, 520px)' : '650px',
             height: isAdaptiveMobile ? 'min(85vw, 520px)' : '650px',
-            background: allowDepth
+            background: desktopPassthrough && allowDepth
               ? 'radial-gradient(circle, rgba(198, 161, 91, 0.08) 0%, rgba(11, 11, 10, 0) 70%)'
-              : 'radial-gradient(circle, rgba(198, 161, 91, 0.055) 0%, rgba(11, 11, 10, 0) 68%)',
+              : 'radial-gradient(circle, rgba(198, 161, 91, 0.08) 0%, rgba(198, 161, 91, 0.035) 38%, rgba(11, 11, 10, 0) 72%)',
             borderRadius: '50%',
-            filter: allowDepth ? 'blur(70px)' : 'none',
+            filter: desktopPassthrough && allowDepth ? 'blur(70px)' : 'none',
             transition: allowModerate ? 'opacity 0.25s ease' : 'none',
             pointerEvents: 'none'
           }}
@@ -125,7 +123,7 @@ export const StoreHero: React.FC = () => {
         className="hero-grid"
       >
         {/* Left Column: Typography & Narrative */}
-        <div className="hero-narrative" style={{ position: 'relative', zIndex: 10 }}>
+        <div className={desktopPassthrough ? 'hero-narrative animate-rise' : 'hero-narrative adara-fade-fast'} style={{ position: 'relative', zIndex: 10 }}>
           <div className="eyebrow" style={{ marginBottom: '24px' }}>
             Alta Perfumería Contemporánea
           </div>
@@ -162,6 +160,10 @@ export const StoreHero: React.FC = () => {
           >
             <a
               href="#coleccion"
+              onClick={(e) => {
+                e.preventDefault();
+                scrollToSectionById('coleccion', desktopPassthrough || (!isBasicMobile && allowModerate));
+              }}
               data-cursor="EXPLORAR"
               style={{
                 display: 'inline-flex',

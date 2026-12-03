@@ -7,7 +7,7 @@ import {
   ShowroomVisualProfile,
   splitEditorialAccentTitle
 } from './showroomAtmosphere';
-import { ShowroomBasaltCavity } from './ShowroomBasaltCavity';
+import { ShowroomFragranceFrame } from './ShowroomFragranceFrame';
 
 export type ProductCommercialSummary = ReturnType<typeof getProductCommercialSummary>;
 
@@ -18,6 +18,8 @@ interface ShowroomNicheProps {
   visual: ShowroomVisualProfile;
   revealDelayMs: number;
   shouldAnimateReveal: boolean;
+  /** True cuando esta tarjeta es el origen actualmente expandido hacia el escenario de detalle. */
+  isActiveOrigin?: boolean;
   /** True cuando otro perfume está abierto y esta tarjeta retrocede a segundo plano. */
   isDimmedBackground?: boolean;
   onInspect: (product: Product, originRect?: ShowroomOriginRect | null) => void;
@@ -39,6 +41,7 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
   visual,
   revealDelayMs,
   shouldAnimateReveal,
+  isActiveOrigin = false,
   isDimmedBackground = false,
   onInspect
 }) => {
@@ -69,7 +72,9 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
     <article
       className={`adara-showroom-niche ${visual.nicheModifierClassName}${
         shouldAnimateReveal ? ' adara-showroom-reveal' : ''
-      }${isDimmedBackground ? ' adara-showroom-second-plane' : ''}`}
+      }${isActiveOrigin ? ' adara-showroom-niche-origin-active' : ''}${
+        isDimmedBackground ? ' adara-showroom-second-plane' : ''
+      }`}
       style={{
         ...(lightingVars as React.CSSProperties),
         ...(shouldAnimateReveal && revealDelayMs > 0
@@ -84,12 +89,12 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
         data-cursor="EXHIBIR"
         aria-label={accessibleLabel}
       >
-        <ShowroomBasaltCavity
+        <ShowroomFragranceFrame
           product={product}
           visual={visual}
           variant="gallery"
           fallbackSize="card"
-          cavityRef={cavityRef}
+          frameRef={cavityRef}
         />
 
         {/* Reflejo especular controlado sobre piso negro pulido */}

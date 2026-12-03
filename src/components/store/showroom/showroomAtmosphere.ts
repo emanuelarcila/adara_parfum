@@ -217,10 +217,10 @@ const TRANSITION_PRESETS: Record<
   >
 > = {
   cinematic: {
-    nicheTransition: 'border-color 0.45s var(--ease-cinematic), box-shadow 0.45s var(--ease-cinematic)',
-    imageTransition: 'transform 0.65s var(--ease-cinematic)',
-    pillTransition: 'color 0.25s ease, border-color 0.25s ease',
-    buttonTransition: 'background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease'
+    nicheTransition: 'border-color 0.25s ease',
+    imageTransition: 'transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',
+    pillTransition: 'color 0.2s ease, border-color 0.2s ease',
+    buttonTransition: 'background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease'
   },
   moderate: {
     nicheTransition: 'border-color 0.22s ease',

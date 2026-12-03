@@ -12,8 +12,10 @@ import {
   splitEditorialAccentTitle
 } from '../showroomAtmosphere';
 import {
+  buildUrlWithSpecialty,
   FRAGRANCE_SPECIALTIES,
   parseFragranceSpecialty,
+  parseSpecialtyFromSearch,
   resolveProductSpecialty
 } from '../../../../services/productCatalogService';
 import { INITIAL_PRODUCTS } from '../../../../data/mockData';
@@ -195,4 +197,14 @@ assert.equal(parseFragranceSpecialty('Nicho'), 'Nicho');
 assert.equal(parseFragranceSpecialty('disenador'), 'Diseñador');
 assert.equal(parseFragranceSpecialty('invalida'), null);
 
-console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A + TRES VITRINAS) PASARON CON ÉXITO.');
+assert.equal(parseSpecialtyFromSearch('?linea=arabes'), 'Árabes');
+assert.equal(parseSpecialtyFromSearch('?linea=nicho&orden=asc'), 'Nicho');
+assert.equal(parseSpecialtyFromSearch('?linea=disenador'), 'Diseñador');
+assert.equal(parseSpecialtyFromSearch(''), null);
+assert.equal(parseSpecialtyFromSearch('?linea=desconocida'), null);
+
+assert.equal(buildUrlWithSpecialty('https://adara.test/#coleccion', 'Árabes'), '/?linea=arabes');
+assert.equal(buildUrlWithSpecialty('https://adara.test/adara_parfum/?foo=1', 'Nicho'), '/adara_parfum/?foo=1&linea=nicho');
+assert.equal(buildUrlWithSpecialty('https://adara.test/adara_parfum/?foo=1&linea=nicho', null), '/adara_parfum/?foo=1');
+
+console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A + TRES VITRINAS + RUTAS DE LÍNEA) PASARON CON ÉXITO.');

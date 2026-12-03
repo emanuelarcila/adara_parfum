@@ -335,9 +335,9 @@ export const OFFICIAL_PRODUCT_IMAGES: Record<string, string> = {
  * Portales arquitectónicos en basalto negro para las 3 especialidades principales del Showroom.
  */
 export const SHOWROOM_VAULT_IMAGES = {
-  Diseñador: '/images/niche_disenador.jpg',
-  Árabes: '/images/niche_arabes.jpg',
-  Nicho: '/images/niche_nicho.jpg'
+  Diseñador: '/images/vault_bottle_disenador.webp',
+  Árabes: '/images/vault_bottle_arabes.webp',
+  Nicho: '/images/vault_bottle_nicho.webp'
 } as const;
 
 export const SHOWROOM_STONE_SHELL_IMAGE = '/images/niche_stone_shell.jpg';

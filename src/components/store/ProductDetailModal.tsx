@@ -17,7 +17,7 @@ import {
   resolveShowroomVisualProfile,
   splitEditorialAccentTitle
 } from './showroom/showroomAtmosphere';
-import { ShowroomBasaltCavity } from './showroom/ShowroomBasaltCavity';
+import { ShowroomFragranceFrame } from './showroom/ShowroomFragranceFrame';
 import { ArrowLeft, Plus, Minus, ShoppingBag } from 'lucide-react';
 
 /**
@@ -79,6 +79,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const wasOpenRef = useRef<boolean>(false);
+  const closingRef = useRef<boolean>(false);
+  const closeTimerRef = useRef<number | null>(null);
   const variantRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -104,68 +106,105 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   const originRectRef = useRef<ShowroomOriginRect | null>(originRect);
   originRectRef.current = originRect;
 
-  // Orquestación transicional FLIP: el empotrado se expande con aumento y la loción emerge hacia el frente
+  // Orquestación FLIP compositor-only (zero filter repaint / zero reflow en primer frame)
   useLayoutEffect(() => {
     if (!isOpen || !product) return;
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+
+    // Fija el bloqueo de scroll antes de medir rects para evitar salto de layout en el fotograma 1
+    const prevOverflow = document.body.style.overflow;
+    const prevPaddingRight = document.body.style.paddingRight;
+    const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    document.body.style.overflow = 'hidden';
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`;
+    }
 
     const isReducedMotion =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isBasicMode = !visual.desktopPassthrough && visual.sourceProfile === 'BASIC';
-    if (isBasicMode || isReducedMotion) return;
 
-    const alcoveEl = alcoveRef.current;
-    const bottleEl = bottleRef.current;
-    const ledgerEl = ledgerInnerRef.current;
-    const scrimEl = scrimRef.current;
     const running: Animation[] = [];
+    if (!isBasicMode && !isReducedMotion) {
+      const alcoveEl = alcoveRef.current;
+      const ledgerEl = ledgerInnerRef.current;
+      const scrimEl = scrimRef.current;
+      const isCompactViewport = window.innerWidth < 900;
+      const useGentleMobileCurve = !visual.desktopPassthrough || isCompactViewport;
 
-    if (scrimEl && typeof scrimEl.animate === 'function') {
-      running.push(
-        scrimEl.animate([{ opacity: 0 }, { opacity: 1 }], {
-          duration: visual.useScrollReveal ? 360 : 180,
-          easing: 'ease-out',
-          fill: 'backwards'
-        })
-      );
-    }
-
-    if (alcoveEl && typeof alcoveEl.animate === 'function') {
-      const targetRect = alcoveEl.getBoundingClientRect();
-      const src = originRectRef.current;
-      if (visual.useScrollReveal && src && src.width > 24 && targetRect.width > 24) {
-        const dx = src.left + src.width / 2 - (targetRect.left + targetRect.width / 2);
-        const dy = src.top + src.height / 2 - (targetRect.top + targetRect.height / 2);
-        const startScale = Math.min(0.92, Math.max(0.32, src.width / targetRect.width));
+      if (scrimEl && typeof scrimEl.animate === 'function') {
         running.push(
-          alcoveEl.animate(
-            [
-              {
-                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`,
-                opacity: 0.92
-              },
-              {
-                transform: 'translate3d(0, 0, 0) scale(1)',
-                opacity: 1
-              }
-            ],
-            {
-              duration: 540,
-              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-              fill: 'backwards'
-            }
-          )
+          scrimEl.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: useGentleMobileCurve ? 280 : 220,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            fill: 'backwards'
+          })
         );
-      } else {
+      }
+
+      if (alcoveEl && typeof alcoveEl.animate === 'function') {
+        const targetRect = alcoveEl.getBoundingClientRect();
+        const src = originRectRef.current;
+        if (src && src.width > 24 && targetRect.width > 24 && targetRect.height > 24) {
+          const dx = src.left + src.width / 2 - (targetRect.left + targetRect.width / 2);
+          const dy = src.top + src.height / 2 - (targetRect.top + targetRect.height / 2);
+          const ratioX = src.width / targetRect.width;
+          const ratioY = src.height / targetRect.height;
+          const startScale = Math.min(1.25, Math.max(0.28, (ratioX + ratioY) / 2));
+          running.push(
+            alcoveEl.animate(
+              [
+                {
+                  transform: `translate3d(${dx}px, ${dy}px, 0) scale(${startScale})`,
+                  opacity: 1
+                },
+                {
+                  transform: 'translate3d(0, 0, 0) scale(1)',
+                  opacity: 1
+                }
+              ],
+              {
+                duration: useGentleMobileCurve
+                  ? visual.useScrollReveal
+                    ? 390
+                    : 330
+                  : 360,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'backwards'
+              }
+            )
+          );
+        } else {
+          running.push(
+            alcoveEl.animate(
+              [
+                { opacity: 0.72, transform: 'scale(0.94)' },
+                { opacity: 1, transform: 'scale(1)' }
+              ],
+              {
+                duration: useGentleMobileCurve ? 300 : 280,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'backwards'
+              }
+            )
+          );
+        }
+      }
+
+      if (ledgerEl && typeof ledgerEl.animate === 'function') {
         running.push(
-          alcoveEl.animate(
+          ledgerEl.animate(
             [
-              { opacity: 0.72, transform: 'scale(0.93)' },
-              { opacity: 1, transform: 'scale(1)' }
+              {
+                opacity: 0,
+                transform: useGentleMobileCurve || visual.useScrollReveal ? 'translate3d(0, 12px, 0)' : 'none'
+              },
+              { opacity: 1, transform: 'translate3d(0, 0, 0)' }
             ],
             {
-              duration: visual.useScrollReveal ? 420 : 220,
+              duration: useGentleMobileCurve ? 320 : 280,
+              delay: useGentleMobileCurve ? 85 : visual.useScrollReveal ? 85 : 0,
               easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
               fill: 'backwards'
             }
@@ -174,53 +213,13 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       }
     }
 
-    if (bottleEl && typeof bottleEl.animate === 'function' && visual.useScrollReveal) {
-      running.push(
-        bottleEl.animate(
-          [
-            {
-              transform: 'translate3d(0, 14px, 0) scale(0.84)',
-              filter: 'brightness(0.76) drop-shadow(0 6px 12px rgba(0, 0, 0, 0.72))',
-              offset: 0
-            },
-            {
-              transform: 'translate3d(0, 8px, 0) scale(0.9)',
-              filter: 'brightness(0.86) drop-shadow(0 12px 18px rgba(0, 0, 0, 0.78))',
-              offset: 0.35
-            },
-            {
-              transform: 'translate3d(0, -6px, 0) scale(1.07)',
-              filter: 'brightness(1.05) drop-shadow(0 28px 42px rgba(0, 0, 0, 0.96))',
-              offset: 1
-            }
-          ],
-          {
-            duration: 720,
-            easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-            fill: 'backwards'
-          }
-        )
-      );
-    }
-
-    if (ledgerEl && typeof ledgerEl.animate === 'function') {
-      running.push(
-        ledgerEl.animate(
-          [
-            { opacity: 0, transform: visual.useScrollReveal ? 'translate3d(0, 14px, 0)' : 'none' },
-            { opacity: 1, transform: 'translate3d(0, 0, 0)' }
-          ],
-          {
-            duration: visual.useScrollReveal ? 420 : 200,
-            delay: visual.useScrollReveal ? 190 : 0,
-            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-            fill: 'backwards'
-          }
-        )
-      );
-    }
-
+    closingRef.current = false;
     return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+      closingRef.current = false;
       running.forEach((anim) => {
         try {
           anim.cancel();
@@ -228,6 +227,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           // noop
         }
       });
+      document.body.style.overflow = prevOverflow;
+      document.body.style.paddingRight = prevPaddingRight;
     };
   }, [isOpen, product?.id, visual.desktopPassthrough, visual.sourceProfile, visual.useScrollReveal]);
 
@@ -279,24 +280,70 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     }
   }, [isOpen]);
 
-  // Bloqueo de scroll sin salto horizontal + Escape + Focus Trap estricto
+  const handleRequestClose = useCallback(() => {
+    if (closingRef.current) return;
+
+    const isReducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isBasicMode = !visual.desktopPassthrough && visual.sourceProfile === 'BASIC';
+
+    if (
+      typeof window === 'undefined' ||
+      visual.desktopPassthrough ||
+      isBasicMode ||
+      isReducedMotion
+    ) {
+      onCloseRef.current();
+      return;
+    }
+
+    closingRef.current = true;
+    const scrimEl = scrimRef.current;
+    const dialogEl = dialogRef.current;
+    const exitDuration = 190;
+
+    if (scrimEl && typeof scrimEl.animate === 'function') {
+      scrimEl.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: exitDuration,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        fill: 'forwards'
+      });
+    }
+    if (dialogEl && typeof dialogEl.animate === 'function') {
+      dialogEl.animate(
+        [
+          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' },
+          { opacity: 0, transform: 'translate3d(0, 8px, 0) scale(0.97)' }
+        ],
+        {
+          duration: exitDuration,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+          fill: 'forwards'
+        }
+      );
+    }
+
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      closingRef.current = false;
+      onCloseRef.current();
+    }, exitDuration + 5);
+  }, [visual.desktopPassthrough, visual.sourceProfile]);
+
+  const requestCloseRef = useRef(handleRequestClose);
+  requestCloseRef.current = handleRequestClose;
+
+  // Escape + Focus Trap estricto (el bloqueo de scroll ya se aplica sin salto en useLayoutEffect)
   useEffect(() => {
     if (!isOpen || typeof document === 'undefined') return;
-
-    const prevOverflow = document.body.style.overflow;
-    const prevPaddingRight = document.body.style.paddingRight;
-    const scrollbarWidth = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
-
-    document.body.style.overflow = 'hidden';
-    if (scrollbarWidth > 0) {
-      document.body.style.paddingRight = `${scrollbarWidth}px`;
-    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        onCloseRef.current();
+        requestCloseRef.current();
         return;
       }
 
@@ -332,8 +379,6 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
-      document.body.style.overflow = prevOverflow;
-      document.body.style.paddingRight = prevPaddingRight;
     };
   }, [isOpen]);
 
@@ -442,7 +487,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
       <div
         className={`adara-showroom-detail-overlay ${backdropModeClass}`}
-        onClick={onClose}
+        onClick={handleRequestClose}
       >
         <div
           ref={dialogRef}
@@ -478,7 +523,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         <button
           ref={closeButtonRef}
           type="button"
-          onClick={onClose}
+          onClick={handleRequestClose}
           data-cursor="VOLVER"
           className="adara-showroom-detail-close"
           style={{ transition: visual.buttonTransition }}
@@ -875,15 +920,15 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Derecha (Escritorio) / Superior (Móvil): Mismo nicho empotrado expandido con loción emergente */}
+          {/* Derecha (Escritorio) / Superior (Móvil): Escenario limpio expandido con loción emergente */}
           <div className="adara-showroom-detail-stage">
-            <ShowroomBasaltCavity
+            <ShowroomFragranceFrame
               product={product}
               visual={visual}
               variant="stage"
-              isEmerged={true}
+              isEmerged={false}
               fallbackSize="modal"
-              cavityRef={alcoveRef}
+              frameRef={alcoveRef}
               bottleRef={bottleRef}
             />
           </div>

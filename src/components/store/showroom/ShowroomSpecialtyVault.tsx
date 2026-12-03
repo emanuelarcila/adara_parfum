@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { FragranceSpecialty } from '../../../types';
+import { SHOWROOM_STONE_SHELL_IMAGE, resolveImageUrl } from '../../../data/mockData';
 import {
   buildShowroomLightingVariables,
   ShowroomSpecialtyDescriptor,
@@ -22,9 +23,9 @@ interface ShowroomSpecialtyVaultProps {
  * tres especialidades curatoriales del showroom: Diseñador, Árabes o Nicho.
  *
  * @remarks
- * Renderiza fotografía arquitectónica fotorrealista con cavidad tallada real,
- * viñeta perimetral que funde los bordes de piedra con el fondo oscuro `#060605`
- * y placa editorial limpia debajo de la repisa sin elementos que obstruyan el frasco.
+ * Monta el frasco insignia transparente de cada categoría directamente sobre la
+ * repisa bruñida de la cavidad real tallada en basalto, con sombra de contacto física
+ * y fundido orgánico de los muros hacia `#060605`.
  */
 export const ShowroomSpecialtyVault: React.FC<ShowroomSpecialtyVaultProps> = ({
   vault,
@@ -36,6 +37,7 @@ export const ShowroomSpecialtyVault: React.FC<ShowroomSpecialtyVaultProps> = ({
   buttonRef
 }) => {
   const lightingVars = buildShowroomLightingVariables(vault.atmosphere, visual);
+  const stoneShellUrl = resolveImageUrl(SHOWROOM_STONE_SHELL_IMAGE);
   const countLabel =
     productCount === 0
       ? 'Curaduría en preparación'
@@ -64,24 +66,42 @@ export const ShowroomSpecialtyVault: React.FC<ShowroomSpecialtyVaultProps> = ({
         data-cursor="ENTRAR"
         aria-label={`Abrir especialidad ${vault.title}, ${vault.eyebrow}, ${countLabel}`}
       >
-        {/* Escena fotorrealista de nicho empotrado en roca volcánica negra */}
+        {/* Escena fotorrealista de nicho real en basalto con el frasco insignia sentado dentro */}
         <div
-          className="adara-showroom-vault-recess"
+          className="adara-showroom-vault-recess adara-showroom-basalt-cavity"
           style={{ transition: visual.nicheTransition }}
         >
           <img
-            src={vault.vaultImageUrl}
-            alt={`Vitrina empotrada en piedra basalto — ${vault.title}`}
+            src={stoneShellUrl}
+            alt=""
+            aria-hidden="true"
             loading="eager"
             decoding="async"
-            className="adara-showroom-vault-photo"
-            style={{
-              transition: visual.imageTransition,
-              willChange: visual.useScrollReveal ? 'transform' : 'auto'
-            }}
+            className="adara-showroom-stone-shell"
           />
+
           {/* Fundido orgánico de bordes hacia #060605 para continuidad del muro */}
           <div className="adara-showroom-vault-feather" aria-hidden="true" />
+
+          {visual.useFragranceAmbientAura && (
+            <div className="adara-showroom-aura" aria-hidden="true" />
+          )}
+
+          {/* Cavidad interior alineada con la repisa inferior del nicho */}
+          <div className="adara-showroom-vault-pocket">
+            <div className="adara-showroom-shelf-shadow" aria-hidden="true" />
+            <img
+              src={vault.vaultImageUrl}
+              alt={`Fragancia insignia empotrada — ${vault.title}`}
+              loading="eager"
+              decoding="async"
+              className="adara-showroom-vault-photo"
+              style={{
+                transition: visual.imageTransition,
+                willChange: visual.useScrollReveal ? 'transform' : 'auto'
+              }}
+            />
+          </div>
         </div>
 
         {/* Placa arquitectónica silenciosa bajo la repisa de piedra */}

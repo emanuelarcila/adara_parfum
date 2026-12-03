@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Search, Menu, X } from 'lucide-react';
+import { FragranceSpecialty } from '../../types';
+import { scrollToPageTop, scrollToSectionById } from '../../lib/navigation';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
@@ -14,6 +16,10 @@ interface StoreNavbarProps {
   onSearchChange: (query: string) => void;
   /** Valor actual de la consulta de búsqueda introducida por el usuario. */
   searchQuery: string;
+  /** Línea activa cuando el usuario está dentro de una página dedicada de especialidad. */
+  activeSpecialty?: FragranceSpecialty | null;
+  /** Navega de regreso a la página principal de inicio. */
+  onNavigateHome?: () => void;
 }
 
 /**
@@ -33,7 +39,9 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
   cartCount,
   onOpenCart,
   onSearchChange,
-  searchQuery
+  searchQuery,
+  activeSpecialty = null,
+  onNavigateHome
 }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -82,37 +90,37 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
   }, []);
 
   const headerClassName =
-    isScrolled && (desktopPassthrough || allowBlur) ? 'liquid-glass-nav' : undefined;
+    isScrolled && desktopPassthrough && allowBlur ? 'liquid-glass-nav' : undefined;
 
-  const headerTransition = desktopPassthrough || allowCinematic
+  const headerTransition = desktopPassthrough
     ? 'padding 0.35s var(--ease-cinematic), background-color 0.35s ease, border-color 0.35s ease'
     : allowModerate
-    ? 'padding 0.2s ease, background-color 0.2s ease, border-color 0.2s ease'
+    ? 'background-color 0.18s ease, border-color 0.18s ease'
     : 'none';
 
   const headerBackground = isScrolled
-    ? desktopPassthrough || allowBlur
+    ? desktopPassthrough && allowBlur
       ? 'rgba(11, 11, 10, 0.88)'
       : isBasicMobile
       ? '#0b0b0a'
-      : 'rgba(11, 11, 10, 0.95)'
+      : 'rgba(11, 11, 10, 0.96)'
     : 'linear-gradient(to bottom, rgba(11, 11, 10, 0.9) 0%, rgba(11, 11, 10, 0) 100%)';
 
-  const headerBackdropFilter = isScrolled && (desktopPassthrough || allowBlur) ? 'blur(12px)' : 'none';
+  const headerBackdropFilter = isScrolled && desktopPassthrough && allowBlur ? 'blur(12px)' : 'none';
 
-  const headerBoxShadow = isScrolled && !desktopPassthrough && !allowBlur
+  const headerBoxShadow = isScrolled && !desktopPassthrough
     ? isBasicMobile
       ? 'none'
-      : '0 6px 20px rgba(0, 0, 0, 0.45)'
+      : '0 6px 20px rgba(0, 0, 0, 0.5)'
     : undefined;
 
   const dropdownClassName = desktopPassthrough || (allowBlur && allowCinematic)
-    ? 'liquid-glass animate-rise mobile-nav-dropdown'
+    ? 'liquid-glass mobile-nav-dropdown adara-fade-fast'
     : isBasicMobile
     ? 'mobile-nav-dropdown adara-nav-dropdown-basic'
     : 'mobile-nav-dropdown adara-nav-dropdown-balanced adara-fade-fast';
 
-  const dropdownBackdropFilter = desktopPassthrough || allowBlur ? 'blur(20px)' : 'none';
+  const dropdownBackdropFilter = desktopPassthrough && allowBlur ? 'blur(20px)' : 'none';
   const dropdownBackground = desktopPassthrough || allowBlur
     ? 'rgba(11, 11, 10, 0.98)'
     : isBasicMobile
@@ -135,7 +143,11 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
         width: '100%',
         zIndex: 50,
         transform: 'translateZ(0)',
-        padding: isScrolled ? '16px var(--page-gutter)' : '24px var(--page-gutter)',
+        padding: desktopPassthrough
+          ? isScrolled
+            ? '16px var(--page-gutter)'
+            : '24px var(--page-gutter)'
+          : '14px var(--page-gutter)',
         transition: headerTransition,
         background: headerBackground,
         backdropFilter: headerBackdropFilter,
@@ -182,8 +194,16 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
             aria-label="Navegación principal"
           >
             <a
-              href="#coleccion"
-              data-cursor="VER"
+              href={activeSpecialty ? './' : '#coleccion'}
+              onClick={(e) => {
+                e.preventDefault();
+                if (activeSpecialty && onNavigateHome) {
+                  onNavigateHome();
+                } else {
+                  scrollToSectionById('coleccion', desktopPassthrough || (!isBasicMobile && allowModerate));
+                }
+              }}
+              data-cursor={activeSpecialty ? 'INICIO' : 'VER'}
               style={{
                 fontSize: '11px',
                 letterSpacing: '0.16em',
@@ -195,7 +215,7 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
               onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--color-gold)')}
               onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--color-text-secondary)')}
             >
-              Colección
+              {activeSpecialty ? 'Inicio' : 'Colección'}
             </a>
           </nav>
         </div>
@@ -203,12 +223,25 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
         {/* Center: Brand Wordmark */}
         <div style={{ textAlign: 'center' }}>
           <a
-            href="#"
+            href={activeSpecialty ? './' : '#'}
+            className="navbar-brand-link"
+            aria-label="ADARA PARFUM — Ir al inicio"
+            onClick={(e) => {
+              e.preventDefault();
+              setMobileMenuOpen(false);
+              setIsSearchOpen(false);
+              if (activeSpecialty && onNavigateHome) {
+                onNavigateHome();
+              } else {
+                scrollToPageTop(desktopPassthrough || (!isBasicMobile && allowModerate));
+              }
+            }}
             style={{
               textDecoration: 'none',
               display: 'inline-flex',
               flexDirection: 'column',
-              alignItems: 'center'
+              alignItems: 'center',
+              padding: '4px 10px'
             }}
             data-cursor="INICIO"
           >
@@ -388,7 +421,7 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
       {/* Mobile Search Dropdown Bar (prevents horizontal overflow on narrow screens <= 768px) */}
       {isSearchOpen && (
         <div
-          className="navbar-search-mobile-bar"
+          className={isBasicMobile ? 'navbar-search-mobile-bar' : 'navbar-search-mobile-bar adara-fade-fast'}
           style={{
             display: 'none',
             position: 'absolute',
@@ -470,18 +503,32 @@ export const StoreNavbar: React.FC<StoreNavbarProps> = ({
             zIndex: 100
           }}
         >
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          <nav style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <a
-              href="#coleccion"
-              onClick={() => setMobileMenuOpen(false)}
+              href={activeSpecialty ? './' : '#coleccion'}
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                if (activeSpecialty && onNavigateHome) {
+                  onNavigateHome();
+                } else {
+                  window.requestAnimationFrame(() => {
+                    scrollToSectionById('coleccion', !isBasicMobile && allowModerate);
+                  });
+                }
+              }}
               style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                minHeight: '44px',
                 fontSize: '14px',
                 letterSpacing: '0.14em',
                 textTransform: 'uppercase',
+                textDecoration: 'none',
                 color: 'var(--color-ivory)'
               }}
             >
-              Colección de Perfumes
+              {activeSpecialty ? 'Volver al inicio' : 'Colección de Perfumes'}
             </a>
           </nav>
         </div>

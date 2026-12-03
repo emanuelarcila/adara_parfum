@@ -14,6 +14,8 @@ interface ProductImageProps {
   imgStyle?: React.CSSProperties;
   /** Estrategia de carga del navegador (`'eager'` o `'lazy'`). */
   loading?: 'eager' | 'lazy';
+  /** Estrategia de carga del navegador (`'async'`, `'sync'` o `'auto'`). */
+  decoding?: 'async' | 'sync' | 'auto';
   /** Variante de tamaño para el fallback visual (`'card'` | `'modal'` | `'thumb'`). */
   fallbackSize?: 'card' | 'modal' | 'thumb';
   /** Etiqueta compacta para miniaturas (`'ADR'` por defecto). */
@@ -30,6 +32,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
   imgClassName,
   imgStyle,
   loading = 'eager',
+  decoding = 'async',
   fallbackSize = 'card',
   thumbFallbackText = 'ADR'
 }) => {
@@ -123,7 +126,7 @@ export const ProductImage: React.FC<ProductImageProps> = ({
       src={imageUrl}
       alt={alt || product.name || 'Fragancia ADARA PARFUM'}
       loading={loading}
-      decoding="async"
+      decoding={decoding}
       className={imgClassName}
       onError={() => setHasError(true)}
       style={imgStyle}

@@ -1,11 +1,17 @@
 import React from 'react';
 import { ArrowUp } from 'lucide-react';
+import { FragranceSpecialty } from '../../types';
+import { scrollToPageTop, scrollToSectionById } from '../../lib/navigation';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 
 /**
  * Propiedades del pie de página de la boutique pública.
  */
 interface StoreFooterProps {
+  /** Especialidad activa si el usuario está dentro de una página dedicada de línea. */
+  activeSpecialty?: FragranceSpecialty | null;
+  /** Callback para regresar a la página principal de inicio. */
+  onNavigateHome?: () => void;
   /** Callback para abrir el modal o cambiar la vista hacia el panel de administración. */
   onOpenAdmin: () => void;
 }
@@ -23,17 +29,18 @@ interface StoreFooterProps {
  * @param props - Propiedades del componente {@link StoreFooterProps}.
  * @returns Elemento JSX representativo del pie de página.
  */
-export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenAdmin }) => {
+export const StoreFooter: React.FC<StoreFooterProps> = ({
+  activeSpecialty = null,
+  onNavigateHome,
+  onOpenAdmin
+}) => {
   const { desktopPassthrough, profile, isAnimationAllowed } = useAdaptiveExperience();
   const allowModerate = desktopPassthrough || isAnimationAllowed('moderate');
   const isBasicMobile = !desktopPassthrough && profile === 'BASIC';
   const colorTransition = desktopPassthrough || allowModerate ? 'color 0.2s ease' : 'none';
 
   const scrollToTop = () => {
-    window.scrollTo({
-      top: 0,
-      behavior: desktopPassthrough || (!isBasicMobile && allowModerate) ? 'smooth' : 'auto'
-    });
+    scrollToPageTop(desktopPassthrough || (!isBasicMobile && allowModerate));
   };
 
   return (
@@ -76,8 +83,27 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({ onOpenAdmin }) => {
             </div>
             <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <li>
-                <a href="#coleccion" style={{ color: 'var(--color-text-secondary)', fontSize: '13px', textDecoration: 'none', transition: colorTransition }}>
-                  Colección de Extractos
+                <a
+                  href={activeSpecialty ? './' : '#coleccion'}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (activeSpecialty && onNavigateHome) {
+                      onNavigateHome();
+                    } else {
+                      scrollToSectionById('coleccion', desktopPassthrough || (!isBasicMobile && allowModerate));
+                    }
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    minHeight: '44px',
+                    color: 'var(--color-text-secondary)',
+                    fontSize: '13px',
+                    textDecoration: 'none',
+                    transition: colorTransition
+                  }}
+                >
+                  {activeSpecialty ? 'Volver al inicio' : 'Colección de Extractos'}
                 </a>
               </li>
             </ul>

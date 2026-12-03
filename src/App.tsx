@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import {
   Product,
   CartItem,
   Order,
   OrderItem,
   DateRange,
+  FragranceSpecialty,
   OrderStatus,
   PaymentStatus,
   SalesChannel,
@@ -68,10 +69,14 @@ import { reconcileCartWithCatalog } from './services/cartValidationService';
 import { scheduleStorefrontCacheWarmup } from './services/assetCacheService';
 import { readStorageJson, writeStorageJson } from './lib/storage';
 import {
+  buildUrlWithSpecialty,
   hasProductVariants,
   parseFragranceSpecialty,
+  parseSpecialtyFromSearch,
   resolveAvailableStock
 } from './services/productCatalogService';
+
+const HOME_PAGE_TITLE = 'ADARA PARFUM — The Art of Scent';
 
 const VALID_ORDER_STATUSES = new Set<OrderStatus>(['pending', 'preparing', 'shipped', 'delivered', 'cancelled']);
 const VALID_PAYMENT_STATUSES = new Set<PaymentStatus>(['paid', 'pending', 'on_delivery']);
@@ -315,11 +320,109 @@ export const App: React.FC = () => {
   });
 
   // UI state
+  const [activeSpecialty, setActiveSpecialty] = useState<FragranceSpecialty | null>(() => {
+    if (typeof window === 'undefined' || !window.location) return null;
+    return parseSpecialtyFromSearch(window.location.search ?? '');
+  });
+  const [hasSwitchedRoute, setHasSwitchedRoute] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedOriginRect, setSelectedOriginRect] = useState<ShowroomOriginRect | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+
+    const prevScrollRestoration =
+      window.history && 'scrollRestoration' in window.history
+        ? window.history.scrollRestoration
+        : undefined;
+    if (window.history && 'scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+
+    const syncPageTitle = (specialty: FragranceSpecialty | null) => {
+      if (typeof document !== 'undefined') {
+        document.title = specialty ? `Casa ${specialty} · ADARA PARFUM` : HOME_PAGE_TITLE;
+      }
+    };
+    syncPageTitle(parseSpecialtyFromSearch(window.location?.search ?? ''));
+
+    const handlePopState = () => {
+      const nextSpecialty = parseSpecialtyFromSearch(window.location?.search ?? '');
+      setSelectedProduct(null);
+      setSelectedOriginRect(null);
+      setSearchQuery('');
+      setHasSwitchedRoute(true);
+      setActiveSpecialty(nextSpecialty);
+      syncPageTitle(nextSpecialty);
+      window.scrollTo?.({ top: 0, behavior: 'auto' });
+      window.requestAnimationFrame?.(() => window.scrollTo?.({ top: 0, behavior: 'auto' }));
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener?.('popstate', handlePopState);
+      if (prevScrollRestoration !== undefined && window.history && 'scrollRestoration' in window.history) {
+        window.history.scrollRestoration = prevScrollRestoration;
+      }
+    };
+  }, []);
+
+  // Garantiza scroll en y=0 tras el montaje efectivo de cada página en móviles y escritorio
+  useLayoutEffect(() => {
+    if (!hasSwitchedRoute || typeof window === 'undefined') return;
+    window.scrollTo?.({ top: 0, behavior: 'auto' });
+  }, [activeSpecialty, hasSwitchedRoute]);
+
+  const handleOpenSpecialty = (specialty: FragranceSpecialty) => {
+    if (activeSpecialty === specialty) return;
+    setSelectedProduct(null);
+    setSelectedOriginRect(null);
+    setSearchQuery('');
+    setHasSwitchedRoute(true);
+    setActiveSpecialty(specialty);
+    if (typeof window !== 'undefined' && window.location && window.history?.pushState) {
+      const nextUrl = buildUrlWithSpecialty(window.location.href ?? '', specialty);
+      window.history.pushState({ adaraSpecialty: specialty }, '', nextUrl);
+      if (typeof document !== 'undefined') {
+        document.title = `Casa ${specialty} · ADARA PARFUM`;
+      }
+      window.scrollTo?.({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  const handleNavigateHome = () => {
+    setSelectedProduct(null);
+    setSelectedOriginRect(null);
+    setSearchQuery('');
+
+    if (typeof window === 'undefined' || !window.location || !window.history) {
+      setActiveSpecialty(null);
+      return;
+    }
+
+    if (
+      activeSpecialty !== null &&
+      window.history.state?.adaraSpecialty === activeSpecialty &&
+      typeof window.history.back === 'function'
+    ) {
+      window.history.back();
+      return;
+    }
+
+    setHasSwitchedRoute(true);
+    setActiveSpecialty(null);
+    const homeUrl = buildUrlWithSpecialty(window.location.href ?? '', null);
+    if ((window.location.search || window.location.hash) && window.history.pushState) {
+      window.history.pushState({ adaraSpecialty: null }, '', homeUrl);
+    }
+    if (typeof document !== 'undefined') {
+      document.title = HOME_PAGE_TITLE;
+    }
+    window.scrollTo?.({ top: 0, behavior: 'auto' });
+  };
 
   const handleOpenProductDetail = (product: Product, originRect?: ShowroomOriginRect | null) => {
     setSelectedProduct(product);
@@ -702,22 +805,37 @@ export const App: React.FC = () => {
             onOpenCart={() => setIsCartOpen(true)}
             onSearchChange={setSearchQuery}
             searchQuery={searchQuery}
+            activeSpecialty={activeSpecialty}
+            onNavigateHome={handleNavigateHome}
           />
 
-          {/* Hero Section */}
-          <StoreHero />
+          {/* Page transition wrapper entre Inicio y líneas dedicadas */}
+          <div
+            key={hasSwitchedRoute ? activeSpecialty ?? 'home' : 'initial-home'}
+            className={hasSwitchedRoute ? 'adara-page-enter' : undefined}
+          >
+            {/* Hero Section (únicamente en página de inicio) */}
+            {activeSpecialty === null && <StoreHero />}
 
-          {/* Collection Section */}
-          <StoreCollection
-            products={products.filter((p) => p.status !== 'paused')}
-            searchQuery={searchQuery}
-            activeProductId={selectedProduct?.id ?? null}
-            onSelectProduct={handleOpenProductDetail}
-            onAddToCart={(product) => handleAddToCart(product, 1)}
-          />
+            {/* Collection Section / Página dedicada por especialidad */}
+            <StoreCollection
+              products={products.filter((p) => p.status !== 'paused')}
+              searchQuery={searchQuery}
+              activeProductId={selectedProduct?.id ?? null}
+              selectedSpecialty={activeSpecialty}
+              onSelectSpecialty={handleOpenSpecialty}
+              onBackToHome={handleNavigateHome}
+              onSelectProduct={handleOpenProductDetail}
+              onAddToCart={(product) => handleAddToCart(product, 1)}
+            />
+          </div>
 
           {/* Footer */}
-          <StoreFooter onOpenAdmin={() => handleSwitchView('admin')} />
+          <StoreFooter
+            activeSpecialty={activeSpecialty}
+            onNavigateHome={handleNavigateHome}
+            onOpenAdmin={() => handleSwitchView('admin')}
+          />
 
           {/* Product Detail Modal */}
           <ProductDetailModal
