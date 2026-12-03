@@ -14,6 +14,7 @@ import {
   type User,
   type Unsubscribe
 } from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 
 // ============================================================================
 // SECCIÓN 2: CONFIGURACIÓN E INICIALIZACIÓN DEL SDK DE FIREBASE
@@ -52,12 +53,22 @@ const missingKeys = requiredKeys.filter((key) => !firebaseConfig[key]);
  */
 export const isFirebaseConfigured: boolean = missingKeys.length === 0;
 
+/** Colecciones oficiales en Cloud Firestore alineadas con `firestore.rules`. */
+export const FIRESTORE_COLLECTIONS = {
+  products: 'products',
+  orders: 'orders',
+  inventoryMovements: 'inventory_movements',
+  admins: 'admins'
+} as const;
+
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
+let db: Firestore | null = null;
 
 if (isFirebaseConfigured) {
   app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
   auth = getAuth(app);
+  db = getFirestore(app);
 } else {
   // Manejo claro y seguro ante ausencia de variables de entorno
   console.warn(
@@ -182,6 +193,6 @@ export function isUserAdmin(user: User | null | undefined): boolean {
   return AUTHORIZED_ADMIN_UIDS.includes(user.uid.trim());
 }
 
-export { app, auth };
-export type { User };
+export { app, auth, db };
+export type { User, Firestore };
 

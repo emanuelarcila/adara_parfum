@@ -32,6 +32,10 @@ interface StoreCollectionProps {
   searchQuery: string;
   /** ID de la fragancia actualmente abierta en detalle para enviar el resto a segundo plano. */
   activeProductId?: string | null;
+  /** Lista de IDs marcados como favoritos por el cliente. */
+  favoriteIds?: string[];
+  /** Alterna el estado de favorito de una fragancia desde tarjetas de sala. */
+  onToggleFavorite?: (product: Product) => void;
   /** Especialidad controlada cuando se navega hacia una página dedicada de línea. */
   selectedSpecialty?: FragranceSpecialty | null;
   /** Callback para abrir la página dedicada de una especialidad (`Diseñador`, `Árabes`, `Nicho`). */
@@ -65,6 +69,8 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   products,
   searchQuery,
   activeProductId = null,
+  favoriteIds,
+  onToggleFavorite,
   selectedSpecialty: controlledSpecialty,
   onSelectSpecialty,
   onBackToHome,
@@ -116,6 +122,7 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
   const trimmedSearch = searchQuery.trim();
   const hasSearch = trimmedSearch.length > 0;
   const isHallExpanded = selectedSpecialty !== null || hasSearch;
+  const favoriteSet = useMemo(() => new Set(favoriteIds || []), [favoriteIds]);
 
   // Subconjunto base dentro de la especialidad abierta (o catálogo completo durante búsqueda global)
   const specialtyScopedProducts = useMemo(() => {
@@ -546,6 +553,8 @@ export const StoreCollection: React.FC<StoreCollectionProps> = ({
                       shouldAnimateReveal={false}
                       isActiveOrigin={activeProductId === product.id}
                       isDimmedBackground={Boolean(activeProductId && activeProductId !== product.id)}
+                      isFavorite={favoriteSet.has(product.id)}
+                      onToggleFavorite={onToggleFavorite}
                       onInspect={onSelectProduct}
                     />
                   );

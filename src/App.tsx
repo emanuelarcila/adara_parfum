@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useLayoutEffect } from 'react';
+import { FavoritesDrawer } from './components/store/FavoritesDrawer';
+import { MobileSearchOverlay } from './components/store/MobileSearchOverlay';
+import { MobileBottomDock } from './components/store/MobileBottomDock';
 import {
   Product,
   CartItem,
@@ -15,6 +18,7 @@ import {
   isPricedVariant,
   isPurchasableVariant
 } from './types';
+import type { InventoryMovement } from './types/firestore';
 import { INITIAL_PRODUCTS, INITIAL_ORDERS, getProductImageUrl } from './data/mockData';
 
 // Common Components
@@ -75,6 +79,7 @@ import {
   hydrateCatalogWithStandardVariants,
   parseFragranceSpecialty,
   parseSpecialtyFromSearch,
+  reconcileProductAvailabilityStatus,
   resolveAvailableStock
 } from './services/productCatalogService';
 
@@ -138,7 +143,7 @@ function sanitizeProductFromStorage(raw: unknown): Product | null {
 
   const parsedCategory = parseFragranceSpecialty(p.category);
 
-  return {
+  return reconcileProductAvailabilityStatus({
     id: p.id.trim(),
     name: p.name.trim(),
     subtitle: typeof p.subtitle === 'string' && p.subtitle.trim() ? p.subtitle.trim() : null,
@@ -162,7 +167,7 @@ function sanitizeProductFromStorage(raw: unknown): Product | null {
     featured: Boolean(p.featured),
     intensity: safeIntensity,
     ...(safeVariants ? { variants: safeVariants } : {})
-  };
+  });
 }
 
 function sanitizeOrderFromStorage(raw: unknown): Order | null {
@@ -332,6 +337,14 @@ export const App: React.FC = () => {
     return sanitizeCartFromStorage(parsed);
   });
 
+  const [inventoryMovements, setInventoryMovements] = useState<InventoryMovement[]>(() =>
+    readStorageJson<InventoryMovement[]>(
+      'adara_inventory_movements_v1',
+      [],
+      (val): val is InventoryMovement[] => Array.isArray(val)
+    )
+  );
+
   // UI state
   const [activeSpecialty, setActiveSpecialty] = useState<FragranceSpecialty | null>(() => {
     if (typeof window === 'undefined' || !window.location) return null;
@@ -339,6 +352,15 @@ export const App: React.FC = () => {
   });
   const [hasSwitchedRoute, setHasSwitchedRoute] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() =>
+    readStorageJson<string[]>(
+      'adara_favorites_v1',
+      [],
+      (val): val is string[] => Array.isArray(val) && val.every((item) => typeof item === 'string')
+    )
+  );
+  const [isFavoritesOpen, setIsFavoritesOpen] = useState(false);
+  const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedOriginRect, setSelectedOriginRect] = useState<ShowroomOriginRect | null>(null);
   const [selectedInitialVariantId, setSelectedInitialVariantId] = useState<string | null>(null);
@@ -365,6 +387,8 @@ export const App: React.FC = () => {
 
     const handlePopState = () => {
       const nextSpecialty = parseSpecialtyFromSearch(window.location?.search ?? '');
+      setIsFavoritesOpen(false);
+      setIsMobileSearchOpen(false);
       setSelectedProduct(null);
       setSelectedOriginRect(null);
       setSelectedInitialVariantId(null);
@@ -392,6 +416,8 @@ export const App: React.FC = () => {
   }, [activeSpecialty, hasSwitchedRoute]);
 
   const handleOpenSpecialty = (specialty: FragranceSpecialty) => {
+    setIsFavoritesOpen(false);
+    setIsMobileSearchOpen(false);
     if (activeSpecialty === specialty) return;
     const cameDirectlyFromHome = activeSpecialty === null;
     setSelectedProduct(null);
@@ -463,6 +489,29 @@ export const App: React.FC = () => {
     setSelectedInitialVariantId(null);
   };
 
+  const handleToggleFavorite = (product: Product) => {
+    const isCurrentlyFavorite = favoriteIds.includes(product.id);
+    setFavoriteIds((prev) =>
+      prev.includes(product.id)
+        ? prev.filter((id) => id !== product.id)
+        : [product.id, ...prev]
+    );
+    showToast(
+      isCurrentlyFavorite ? 'info' : 'success',
+      isCurrentlyFavorite ? 'Quitado de favoritos' : 'Guardado en favoritos',
+      isCurrentlyFavorite
+        ? `${product.name} se retiró de tu selección.`
+        : `${product.name} listo para acceso rápido.`
+    );
+  };
+
+  const handleDockGoHome = () => {
+    setIsFavoritesOpen(false);
+    setIsMobileSearchOpen(false);
+    setIsCartOpen(false);
+    handleNavigateHome();
+  };
+
   // Persist Data Changes safely
   useEffect(() => {
     writeStorageJson('adara_products_v2', products);
@@ -474,8 +523,29 @@ export const App: React.FC = () => {
   }, [orders]);
 
   useEffect(() => {
+    writeStorageJson('adara_inventory_movements_v1', inventoryMovements);
+  }, [inventoryMovements]);
+
+  const recordInventoryMovements = (movements: InventoryMovement[]) => {
+    if (!movements || movements.length === 0) return;
+    setInventoryMovements((prev) => [...movements, ...prev].slice(0, 500));
+  };
+
+  useEffect(() => {
     writeStorageJson('adara_cart_v2', cart);
   }, [cart]);
+
+  useEffect(() => {
+    writeStorageJson('adara_favorites_v1', favoriteIds);
+  }, [favoriteIds]);
+
+  useEffect(() => {
+    const validIds = new Set(products.filter((p) => p.status !== 'paused').map((p) => p.id));
+    setFavoriteIds((prev) => {
+      const filtered = prev.filter((id) => validIds.has(id));
+      return filtered.length === prev.length ? prev : filtered;
+    });
+  }, [products]);
 
   // Reconciliación de integridad del carrito contra el catálogo autoritativo
   useEffect(() => {
@@ -524,7 +594,13 @@ export const App: React.FC = () => {
   // Toast Helper
   const showToast = (type: 'success' | 'warning' | 'info', title: string, message?: string) => {
     const id = `toast-${Date.now()}-${Math.random()}`;
-    setToasts((prev) => [...prev, { id, type, title, message }]);
+    const isFavToast = title === 'Guardado en favoritos' || title === 'Quitado de favoritos';
+    setToasts((prev) => {
+      const cleaned = isFavToast
+        ? prev.filter((t) => t.title !== 'Guardado en favoritos' && t.title !== 'Quitado de favoritos')
+        : prev;
+      return [...cleaned.slice(-1), { id, type, title, message }];
+    });
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);
@@ -685,22 +761,25 @@ export const App: React.FC = () => {
 
   // Product CRUD Handlers
   const handleSaveProduct = (updatedProduct: Product) => {
+    const syncedProduct = reconcileProductAvailabilityStatus(updatedProduct);
     setProducts((prev) => {
-      const exists = prev.some((p) => p.id === updatedProduct.id);
+      const exists = prev.some((p) => p.id === syncedProduct.id);
       if (exists) {
-        return prev.map((p) => (p.id === updatedProduct.id ? updatedProduct : p));
+        return prev.map((p) => (p.id === syncedProduct.id ? syncedProduct : p));
       }
-      return [updatedProduct, ...prev];
+      return [syncedProduct, ...prev];
     });
-    showToast('success', 'Catálogo actualizado', `${updatedProduct.name} guardado correctamente.`);
+    showToast('success', 'Catálogo actualizado', `${syncedProduct.name} guardado correctamente.`);
   };
 
   const handleToggleProductStatus = (id: string) => {
     setProducts((prev) =>
       prev.map((p) => {
         if (p.id === id) {
-          const nextStatus = p.status === 'active' ? 'paused' : 'active';
-          return { ...p, status: nextStatus };
+          if (p.status === 'paused' || p.status === 'draft') {
+            return reconcileProductAvailabilityStatus({ ...p, status: 'active' });
+          }
+          return { ...p, status: 'paused' };
         }
         return p;
       })
@@ -726,6 +805,7 @@ export const App: React.FC = () => {
       return;
     }
     setProducts(res.updatedProducts);
+    recordInventoryMovements(res.movements);
     showToast('success', 'Inventario actualizado', `Movimiento registrado: ${reason}`);
   };
 
@@ -744,6 +824,7 @@ export const App: React.FC = () => {
     }
 
     setProducts(res.updatedProducts);
+    recordInventoryMovements(res.movements);
     const finalOrder = res.updatedOrder || { ...orderToUpdate, orderStatus: status };
     setOrders((prev) =>
       prev.map((ord) => (ord.id === orderId ? finalOrder : ord))
@@ -782,6 +863,7 @@ export const App: React.FC = () => {
 
     setOrders((prev) => [res.updatedOrder || newOrder, ...prev]);
     setProducts(res.updatedProducts);
+    recordInventoryMovements(res.movements);
 
     showToast(
       'success',
@@ -856,7 +938,9 @@ export const App: React.FC = () => {
               selectedSpecialty={activeSpecialty}
               onSelectSpecialty={handleOpenSpecialty}
               onBackToHome={handleNavigateHome}
-              onSelectProduct={handleOpenProductDetail}
+              favoriteIds={favoriteIds}
+            onToggleFavorite={handleToggleFavorite}
+            onSelectProduct={handleOpenProductDetail}
               onAddToCart={(product) => handleAddToCart(product, 1)}
             />
           </div>
@@ -873,7 +957,13 @@ export const App: React.FC = () => {
             orders={orders}
             products={products.filter((p) => p.status !== 'paused')}
             isSpecialtyPage={activeSpecialty !== null}
-            isSuspended={Boolean(selectedProduct) || isCartOpen || isLoginModalOpen}
+            isSuspended={
+              Boolean(selectedProduct) ||
+              isCartOpen ||
+              isFavoritesOpen ||
+              isMobileSearchOpen ||
+              isLoginModalOpen
+            }
             onInspectProduct={(prod, variantId) => handleOpenProductDetail(prod, null, variantId)}
           />
 
@@ -882,6 +972,8 @@ export const App: React.FC = () => {
             product={selectedProduct}
             originRect={selectedOriginRect}
             initialVariantId={selectedInitialVariantId}
+            isFavorite={selectedProduct ? favoriteIds.includes(selectedProduct.id) : false}
+            onToggleFavorite={handleToggleFavorite}
             onClose={handleCloseProductDetail}
             onAddToCart={handleAddToCart}
           />
@@ -895,6 +987,60 @@ export const App: React.FC = () => {
             onRemoveItem={handleRemoveFromCart}
             onClearCart={handleClearCart}
             onInitiateWhatsAppOrder={handleInitiateWhatsAppOrder}
+          />
+
+          {/* Favorites Drawer */}
+          <FavoritesDrawer
+            isOpen={isFavoritesOpen}
+            onClose={() => setIsFavoritesOpen(false)}
+            favorites={products.filter((p) => p.status !== 'paused' && favoriteIds.includes(p.id))}
+            onRemoveFavorite={handleToggleFavorite}
+            onInspectProduct={(prod, variantId) => handleOpenProductDetail(prod, null, variantId)}
+            onAddToCart={handleAddToCart}
+          />
+
+          {/* Mobile Quick Search Overlay */}
+          <MobileSearchOverlay
+            isOpen={isMobileSearchOpen}
+            onClose={() => setIsMobileSearchOpen(false)}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            products={products}
+            favoriteIds={favoriteIds}
+            onToggleFavorite={handleToggleFavorite}
+            onInspectProduct={(prod) => handleOpenProductDetail(prod, null, null)}
+          />
+
+          {/* Mobile Fixed Bottom Action Dock (Inicio · Buscar · Favoritos · Carrito) */}
+          <MobileBottomDock
+            activeAction={
+              isCartOpen
+                ? 'cart'
+                : isFavoritesOpen
+                  ? 'favorites'
+                  : isMobileSearchOpen
+                    ? 'search'
+                    : 'home'
+            }
+            favoriteCount={favoriteIds.length}
+            cartCount={cart.reduce((sum, item) => sum + item.quantity, 0)}
+            isHidden={Boolean(selectedProduct)}
+            onGoHome={handleDockGoHome}
+            onOpenSearch={() => {
+              setIsFavoritesOpen(false);
+              setIsCartOpen(false);
+              setIsMobileSearchOpen((prev) => !prev);
+            }}
+            onOpenFavorites={() => {
+              setIsMobileSearchOpen(false);
+              setIsCartOpen(false);
+              setIsFavoritesOpen((prev) => !prev);
+            }}
+            onOpenCart={() => {
+              setIsMobileSearchOpen(false);
+              setIsFavoritesOpen(false);
+              setIsCartOpen((prev) => !prev);
+            }}
           />
         </main>
       ) : (

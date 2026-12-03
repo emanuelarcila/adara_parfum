@@ -36,6 +36,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss }) => {
 
   return (
     <div
+      className="adara-toast-stack"
       style={{
         position: 'fixed',
         bottom: '28px',

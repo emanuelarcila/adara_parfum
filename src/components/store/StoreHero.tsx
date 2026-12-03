@@ -79,6 +79,7 @@ export const StoreHero: React.FC = () => {
   return (
     <section
       id="inicio"
+      className="adara-hero-section"
       style={{
         position: 'relative',
         minHeight: '100vh',
@@ -124,11 +125,12 @@ export const StoreHero: React.FC = () => {
       >
         {/* Left Column: Typography & Narrative */}
         <div className={desktopPassthrough ? 'hero-narrative animate-rise' : 'hero-narrative adara-fade-fast'} style={{ position: 'relative', zIndex: 10 }}>
-          <div className="eyebrow" style={{ marginBottom: '24px' }}>
+          <div className="eyebrow adara-hero-eyebrow" style={{ marginBottom: '24px' }}>
             Alta Perfumería Contemporánea
           </div>
 
           <h1
+            className="adara-hero-title"
             style={{
               fontSize: 'clamp(3.8rem, 7.5vw, 7.2rem)',
               lineHeight: 0.92,
@@ -141,6 +143,7 @@ export const StoreHero: React.FC = () => {
           </h1>
 
           <p
+            className="adara-hero-copy"
             style={{
               fontSize: '15px',
               color: 'var(--color-text-secondary)',
@@ -235,7 +238,7 @@ export const StoreHero: React.FC = () => {
               border: '1px solid rgba(198, 161, 91, 0.25)'
             }}
           >
-            <div style={{ position: 'relative', width: '100%', paddingTop: '115%', overflow: 'hidden' }}>
+            <div className="adara-hero-visual-aspect" style={{ position: 'relative', width: '100%', paddingTop: '115%', overflow: 'hidden' }}>
               <img
                 src={resolveImageUrl('/images/hero_adara.jpg')}
                 alt="Frasco de alta perfumería ADARA PARFUM en obsidiana y oro"

@@ -23,7 +23,7 @@ import {
 } from './showroom/showroomAtmosphere';
 import { ShowroomFragranceFrame } from './showroom/ShowroomFragranceFrame';
 import { LuxuryBuyButton } from '../common/LuxuryBuyButton';
-import { ArrowLeft, Plus, Minus, ShoppingBag, Check } from 'lucide-react';
+import { ArrowLeft, Plus, Minus, ShoppingBag, Check, Heart } from 'lucide-react';
 
 /**
  * Propiedades del modal de cámara inmersiva y ficha olfativa de la fragancia.
@@ -35,6 +35,10 @@ interface ProductDetailModalProps {
   originRect?: ShowroomOriginRect | null;
   /** Identificador de la presentación preseleccionada desde la tarjeta del showroom. */
   initialVariantId?: string | null;
+  /** Indica si la fragancia actual está marcada como favorita. */
+  isFavorite?: boolean;
+  /** Callback para alternar el estado favorito de la fragancia. */
+  onToggleFavorite?: (product: Product) => void;
   /** Disparador para cerrar el detalle (clic, Escape o retorno a galería). */
   onClose: () => void;
   /** Disparador para agregar la cantidad y variante seleccionada al carrito de compras. */
@@ -71,6 +75,8 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
   originRect = null,
   initialVariantId = null,
+  isFavorite = false,
+  onToggleFavorite,
   onClose,
   onAddToCart
 }) => {
@@ -559,9 +565,37 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
           {/* Izquierda (Escritorio) / Inferior (Móvil): Ficha curatorial y explicación completa */}
           <div className="adara-showroom-detail-ledger">
             <div ref={ledgerInnerRef} className="adara-showroom-detail-ledger-inner">
-              <div className="eyebrow" style={{ marginBottom: '12px' }}>
-                {specialty}
-                {product.family ? ` · ${product.family}` : ''}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  marginBottom: '12px'
+                }}
+              >
+                <div className="eyebrow" style={{ marginBottom: 0 }}>
+                  {specialty}
+                  {product.family ? ` · ${product.family}` : ''}
+                </div>
+
+                {onToggleFavorite && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(product)}
+                    className={`adara-modal-fav-btn${isFavorite ? ' is-active' : ''}`}
+                    aria-pressed={isFavorite}
+                    aria-label={isFavorite ? `Quitar ${product.name} de favoritos` : `Guardar ${product.name} en favoritos`}
+                  >
+                    <Heart
+                      size={16}
+                      fill={isFavorite ? 'var(--color-gold)' : 'none'}
+                      color={isFavorite ? 'var(--color-gold)' : 'currentColor'}
+                      aria-hidden="true"
+                    />
+                    <span>{isFavorite ? 'Guardado' : 'Favorito'}</span>
+                  </button>
+                )}
               </div>
 
               <h2
@@ -799,64 +833,62 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 
               {/* Barra inferior de precio, cantidad y adquisición */}
               <div className="adara-showroom-detail-action-bar">
-                <div>
-                  <span
-                    className="modal-action-bar-label"
-                    style={{
-                      display: 'block',
-                      fontSize: '9.5px',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.14em',
-                      color: '#9a9389'
-                    }}
-                  >
-                    {activeSelectedVariant ? `Precio ${activeSelectedVariant.volume} COP` : 'Precio COP'}
-                  </span>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      flexWrap: 'wrap',
-                      gap: '8px'
-                    }}
-                  >
-                    <p
-                      key={`unit-${activeSelectedVariant?.id || 'base'}`}
-                      className={`modal-action-bar-price${isBasic ? '' : ' adara-price-tick'}`}
+                <div className="adara-showroom-detail-price-stepper-row">
+                  <div className="adara-showroom-detail-price-col">
+                    <span
+                      className="modal-action-bar-label"
                       style={{
-                        fontSize: isProductOrVariantPriced ? '22px' : '17px',
-                        fontWeight: 600,
-                        color: isProductOrVariantPriced ? 'var(--color-ivory)' : 'var(--color-gold-light)',
-                        margin: 0
+                        display: 'block',
+                        fontSize: '9.5px',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.14em',
+                        color: '#9a9389'
                       }}
                     >
-                      {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number'
-                        ? formatCOP(activeUnitPriceCOP)
-                        : 'Bajo consulta'}
-                    </p>
-                    {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number' && productQuantity > 1 && (
-                      <span
-                        key={`sub-${productQuantity}-${activeSelectedVariant?.id || 'base'}`}
-                        data-testid="modal-quantity-subtotal"
-                        className={isBasic ? undefined : 'adara-price-tick'}
+                      {activeSelectedVariant ? `Precio ${activeSelectedVariant.volume} COP` : 'Precio COP'}
+                    </span>
+                    <div className="adara-showroom-detail-price-stack">
+                      <p
+                        key={`unit-${activeSelectedVariant?.id || 'base'}`}
+                        className={`modal-action-bar-price${isBasic ? '' : ' adara-price-tick'}`}
                         style={{
-                          fontSize: '15px',
+                          fontSize: isProductOrVariantPriced ? '22px' : '17px',
                           fontWeight: 600,
-                          color: 'var(--color-gold-light)',
-                          whiteSpace: 'nowrap'
+                          color: isProductOrVariantPriced ? 'var(--color-ivory)' : 'var(--color-gold-light)',
+                          lineHeight: 1.15,
+                          margin: 0
                         }}
                       >
-                        ({formatCOP(activeUnitPriceCOP * productQuantity)})
-                      </span>
-                    )}
+                        {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number'
+                          ? formatCOP(activeUnitPriceCOP)
+                          : 'Bajo consulta'}
+                      </p>
+                      {isProductOrVariantPriced && typeof activeUnitPriceCOP === 'number' && productQuantity > 1 && (
+                        <span
+                          key={`sub-${productQuantity}-${activeSelectedVariant?.id || 'base'}`}
+                          data-testid="modal-quantity-subtotal"
+                          className={isBasic ? undefined : 'adara-price-tick'}
+                          style={{
+                            display: 'block',
+                            fontSize: '15px',
+                            fontWeight: 600,
+                            color: 'var(--color-gold-light)',
+                            whiteSpace: 'nowrap',
+                            lineHeight: 1.2
+                          }}
+                        >
+                          ({formatCOP(activeUnitPriceCOP * productQuantity)})
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="adara-showroom-detail-action-controls">
                   <div
+                    className="adara-showroom-detail-qty-stepper"
                     style={{
                       display: 'flex',
                       alignItems: 'center',
+                      flexShrink: 0,
                       backgroundColor: isEligibleForPurchase
                         ? isBasic
                           ? '#11110f'
@@ -873,7 +905,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       onClick={() => setProductQuantity(Math.max(1, productQuantity - 1))}
                       className="adara-qty-btn"
                       style={{
-                        minWidth: '40px',
+                        minWidth: '38px',
                         minHeight: '42px',
                         background: 'none',
                         border: 'none',
@@ -904,7 +936,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       onClick={() => setProductQuantity(Math.min(maximumAvailableStock, productQuantity + 1))}
                       className="adara-qty-btn"
                       style={{
-                        minWidth: '40px',
+                        minWidth: '38px',
                         minHeight: '42px',
                         background: 'none',
                         border: 'none',
@@ -923,7 +955,9 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       <Plus size={14} aria-hidden="true" />
                     </button>
                   </div>
+                </div>
 
+                <div className="adara-showroom-detail-cta-wrap">
                   <LuxuryBuyButton
                     type="button"
                     disabled={!isEligibleForPurchase}
@@ -935,7 +969,7 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                     className="modal-action-btn"
                     style={{
                       minHeight: '44px',
-                      padding: '12px 22px',
+                      padding: '12px 20px',
                       backgroundColor: isEligibleForPurchase
                         ? isAddedFeedbackActive
                           ? 'var(--color-success)'

@@ -1,25 +1,10 @@
 import React from 'react';
-
-interface SparkVector {
-  sx: string;
-  sy: string;
-  sr: string;
-  delay: string;
-}
-
-const BUY_SPARK_VECTORS: readonly SparkVector[] = [
-  { sx: '-44px', sy: '-26px', sr: '-32deg', delay: '0ms' },
-  { sx: '-16px', sy: '-36px', sr: '20deg', delay: '30ms' },
-  { sx: '24px', sy: '-34px', sr: '-18deg', delay: '20ms' },
-  { sx: '46px', sy: '-22px', sr: '36deg', delay: '45ms' },
-  { sx: '-34px', sy: '24px', sr: '28deg', delay: '35ms' },
-  { sx: '36px', sy: '26px', sr: '-26deg', delay: '15ms' }
-];
+import { PowderBurstTrails } from './PowderBurstTrails';
 
 interface LuxuryBuyButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** Activa el brillo líquido continuo, foco magnético de puntero y pulso dorado. */
   ready?: boolean;
-  /** Dispara la secuencia de detonación de partículas y onda expansiva. */
+  /** Dispara la secuencia de detonación de partículas de pólvora y onda expansiva. */
   detonated?: boolean;
   /** Respeta perfil BASIC sin animaciones costosas en hardware limitado. */
   basicMode?: boolean;
@@ -32,9 +17,8 @@ interface LuxuryBuyButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElem
  * Botón de compra cinético compartido por la ficha de producto y el checkout de bolsa.
  *
  * @remarks
- * Combina foco luminoso reactivo al puntero, destello líquido continuo y estallido radial
- * de destellos dorados al confirmar compra usando únicamente `transform`, `opacity` y
- * variables CSS para preservar 60 FPS en PC y móvil.
+ * Combina foco luminoso reactivo al puntero, destello líquido continuo y estelas
+ * descendentes de pólvora dorada al confirmar compra mediante `transform` y `opacity`.
  */
 export const LuxuryBuyButton: React.FC<LuxuryBuyButtonProps> = ({
   ready = false,
@@ -85,30 +69,13 @@ export const LuxuryBuyButton: React.FC<LuxuryBuyButtonProps> = ({
         detonated ? ' is-detonated' : ''
       }${basicMode ? ' is-basic' : ''}${className ? ` ${className}` : ''}`}
     >
+      <PowderBurstTrails variant="button" active={enableKinetic && detonated} />
+
       {enableKinetic && (
         <>
           <span className="adara-buy-cta-spotlight" aria-hidden="true" />
           <span className="adara-buy-cta-sheen" aria-hidden="true" />
         </>
-      )}
-
-      {enableKinetic && detonated && (
-        <span className="adara-buy-cta-sparks" aria-hidden="true">
-          {BUY_SPARK_VECTORS.map((spark, index) => (
-            <span
-              key={index}
-              className="adara-buy-spark"
-              style={
-                {
-                  '--sx': spark.sx,
-                  '--sy': spark.sy,
-                  '--sr': spark.sr,
-                  animationDelay: spark.delay
-                } as React.CSSProperties
-              }
-            />
-          ))}
-        </span>
       )}
 
       {children}

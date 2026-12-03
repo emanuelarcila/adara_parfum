@@ -45,6 +45,7 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
 
   return (
     <footer
+      className="adara-store-footer"
       style={{
         backgroundColor: '#070706',
         borderTop: '1px solid var(--color-border)',
@@ -54,6 +55,7 @@ export const StoreFooter: React.FC<StoreFooterProps> = ({
     >
       <div style={{ maxWidth: '1440px', margin: '0 auto' }}>
         <div
+          className="adara-footer-grid"
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',

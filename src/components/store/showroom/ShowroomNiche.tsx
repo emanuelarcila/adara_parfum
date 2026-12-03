@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Heart } from 'lucide-react';
 import { Product, ShowroomOriginRect, isPricedVariant } from '../../../types';
 import { formatCOP } from '../../../data/mockData';
 import {
@@ -27,6 +28,10 @@ interface ShowroomNicheProps {
   isActiveOrigin?: boolean;
   /** True cuando otro perfume está abierto y esta tarjeta retrocede a segundo plano. */
   isDimmedBackground?: boolean;
+  /** True si esta fragancia forma parte de los favoritos guardados por el usuario. */
+  isFavorite?: boolean;
+  /** Alterna el guardado de la fragancia en favoritos sin abrir el modal de detalle. */
+  onToggleFavorite?: (product: Product) => void;
   onInspect: (
     product: Product,
     originRect?: ShowroomOriginRect | null,
@@ -52,6 +57,8 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
   shouldAnimateReveal,
   isActiveOrigin = false,
   isDimmedBackground = false,
+  isFavorite = false,
+  onToggleFavorite,
   onInspect
 }) => {
   const cavityRef = useRef<HTMLDivElement | null>(null);
@@ -219,6 +226,27 @@ export const ShowroomNiche: React.FC<ShowroomNicheProps> = ({
             );
           })}
         </div>
+      )}
+
+      {onToggleFavorite && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFavorite(product);
+          }}
+          className={`adara-card-fav-btn${isFavorite ? ' is-active' : ''}`}
+          aria-pressed={isFavorite}
+          aria-label={isFavorite ? `Quitar ${product.name} de favoritos` : `Guardar ${product.name} en favoritos`}
+          data-testid={`card-fav-${product.id}`}
+        >
+          <Heart
+            size={15}
+            fill={isFavorite ? 'var(--color-gold)' : 'none'}
+            color={isFavorite ? 'var(--color-gold)' : 'currentColor'}
+            aria-hidden="true"
+          />
+        </button>
       )}
     </article>
   );

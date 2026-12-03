@@ -21,11 +21,18 @@ import {
   hydrateCatalogWithStandardVariants,
   parseFragranceSpecialty,
   parseSpecialtyFromSearch,
+  reconcileProductAvailabilityStatus,
   resolveDefaultSelectableVariant,
   resolveProductSpecialty,
   STANDARD_FRAGRANCE_SIZES,
   syncProductSummaryFromVariants
 } from '../../../../services/productCatalogService';
+import { adjustManualStock } from '../../../../services/orderInventoryService';
+import {
+  createCatalogDatabaseGateway,
+  mapFirestoreDocToProduct,
+  mapProductToFirestoreDoc
+} from '../../../../services/databaseRepositoryService';
 import { INITIAL_ORDERS, INITIAL_PRODUCTS } from '../../../../data/mockData';
 import {
   buildRecentSaleFeed,
@@ -313,4 +320,43 @@ assert.equal(saleFeed[0].city, 'Medellín');
 assert.equal(saleFeed[0].productId, 'adara-oud-royal');
 assert.equal(saleFeed[0].volume, '100 ml');
 
-console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM (BLOQUE A + TRES VITRINAS + RUTAS + TAMAÑOS + VENTA 4 MIN) PASARON CON ÉXITO.');
+// =========================================================================
+// 6. Sincronización automática de Agotado con inventario + base Firestore
+// =========================================================================
+console.log('\n[Caso 6: Relación inventario -> sold-out y bases de repositorio Firestore]');
+
+const singleStockProd = reconcileProductAvailabilityStatus({
+  ...rawOud,
+  id: 'adara-sync-test',
+  stock: 1,
+  variants: [
+    { id: 'v-30', volume: '30 ml', priceCOP: 200000, stock: 1, status: 'active' },
+    { id: 'v-60', volume: '60 ml', priceCOP: 350000, stock: 0, status: 'sold-out' }
+  ]
+});
+assert.equal(singleStockProd.status, 'active');
+
+const depletedRes = adjustManualStock([singleStockProd], 'adara-sync-test', -1, 'Última unidad vendida', 'admin-1', 'v-30');
+assert.equal(depletedRes.success, true);
+assert.equal(depletedRes.updatedProducts[0].variants?.[0].status, 'sold-out', 'Al llegar a 0 la variante pasa automáticamente a sold-out');
+assert.equal(depletedRes.updatedProducts[0].status, 'sold-out', 'Sin variantes con stock, el producto padre pasa automáticamente a sold-out');
+assert.equal(depletedRes.movements.length, 1);
+
+const restockedRes = adjustManualStock(depletedRes.updatedProducts, 'adara-sync-test', 4, 'Reposición taller', 'admin-1', 'v-30');
+assert.equal(restockedRes.updatedProducts[0].variants?.[0].status, 'active');
+assert.equal(restockedRes.updatedProducts[0].status, 'active');
+
+const firestoreDoc = mapProductToFirestoreDoc(restockedRes.updatedProducts[0], 'admin-1');
+assert.equal(firestoreDoc.status, 'active');
+assert.equal(firestoreDoc.stock, 4);
+const roundTripProduct = mapFirestoreDocToProduct(firestoreDoc);
+assert.equal(roundTripProduct.id, 'adara-sync-test');
+assert.equal(roundTripProduct.variants?.length, 2);
+
+const gateway = createCatalogDatabaseGateway();
+assert.ok(gateway.mode === 'local-storage' || gateway.mode === 'firestore');
+assert.equal(typeof gateway.products.getPublishedProducts, 'function');
+assert.equal(typeof gateway.inventory.adjustStock, 'function');
+assert.equal(typeof gateway.orders.createOrder, 'function');
+
+console.log('✅ TODAS LAS PRUEBAS DEL SHOWROOM, PÓLVORA, VENTA 4 MIN Y BASES INVENTARIO/DB PASARON CON ÉXITO.');

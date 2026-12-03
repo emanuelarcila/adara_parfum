@@ -12,6 +12,7 @@ import {
 } from '../../services/saleTickerService';
 import { useAdaptiveExperience } from '../../engine/adaptive';
 import { ProductImage } from '../common/ProductImage';
+import { PowderBurstTrails } from '../common/PowderBurstTrails';
 
 const SALE_TICKER_STORAGE_KEY = 'adara_sale_ticker_v1';
 
@@ -44,7 +45,7 @@ interface RecentSaleAlertProps {
 
 /**
  * Ventana flotante discreta en la esquina superior derecha que notifica compras
- * recientes cada 4 minutos por usuario respetando el estilo arquitectónico ADARA.
+ * recientes cada 4 minutos por usuario con estelas descendentes de pólvora dorada al aparecer.
  */
 export const RecentSaleAlert: React.FC<RecentSaleAlertProps> = ({
   orders,
@@ -136,6 +137,7 @@ export const RecentSaleAlert: React.FC<RecentSaleAlertProps> = ({
 
   return (
     <aside
+      key={activeNotification.id}
       data-testid="recent-sale-alert"
       role="status"
       aria-live="polite"
@@ -143,71 +145,69 @@ export const RecentSaleAlert: React.FC<RecentSaleAlertProps> = ({
       className={`adara-sale-alert${isSpecialtyPage ? ' is-specialty' : ''}${
         isBasicMobile ? ' is-basic' : ''
       }`}
-      style={{
-        backgroundColor: isBasicMobile ? '#12110e' : 'rgba(15, 14, 12, 0.94)',
-        backdropFilter: !isBasicMobile && desktopPassthrough ? 'blur(16px)' : 'none',
-        WebkitBackdropFilter: !isBasicMobile && desktopPassthrough ? 'blur(16px)' : 'none'
-      }}
     >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={handleInspect}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleInspect();
-          }
-        }}
-        data-cursor="VER"
-        className="adara-sale-alert-body"
-      >
-        <div className="adara-sale-alert-thumb">
-          <ProductImage
-            product={matchedProduct}
-            fallbackSize="thumb"
-            imgStyle={{ width: '100%', height: '100%', objectFit: 'cover' }}
-          />
-        </div>
+      <PowderBurstTrails variant="card" active={!isBasicMobile} />
 
-        <div className="adara-sale-alert-content">
-          <div className="adara-sale-alert-eyebrow">
-            <span className="adara-sale-alert-dot" aria-hidden="true" />
-            <Sparkles size={10} aria-hidden="true" />
-            <span>Venta Confirmada</span>
+      <div
+        className="adara-sale-alert-panel"
+        style={{
+          backgroundColor: isBasicMobile ? '#12110e' : 'rgba(15, 14, 12, 0.95)',
+          backdropFilter: !isBasicMobile && desktopPassthrough ? 'blur(16px)' : 'none',
+          WebkitBackdropFilter: !isBasicMobile && desktopPassthrough ? 'blur(16px)' : 'none'
+        }}
+      >
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleInspect}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleInspect();
+            }
+          }}
+          data-cursor="VER"
+          className="adara-sale-alert-body"
+        >
+          <div className="adara-sale-alert-thumb">
+            <ProductImage
+              product={matchedProduct}
+              fallbackSize="thumb"
+              imgStyle={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
           </div>
 
-          <p className="adara-sale-alert-title">
-            {activeNotification.buyerLabel} ·{' '}
-            <span style={{ color: 'var(--color-gold-light)' }}>{activeNotification.city}</span>
-          </p>
+          <div className="adara-sale-alert-content">
+            <div className="adara-sale-alert-eyebrow">
+              <span className="adara-sale-alert-dot" aria-hidden="true" />
+              <Sparkles size={10} aria-hidden="true" />
+              <span>Venta Confirmada</span>
+            </div>
 
-          <p className="adara-sale-alert-meta">
-            Adquirió <strong>{activeNotification.productName}</strong>
-            {activeNotification.volume ? ` · ${activeNotification.volume}` : ''}
-            {typeof activeNotification.priceCOP === 'number' && activeNotification.priceCOP > 0
-              ? ` (${formatCOP(activeNotification.priceCOP)})`
-              : ''}
-          </p>
+            <p className="adara-sale-alert-title">
+              {activeNotification.buyerLabel} ·{' '}
+              <span style={{ color: 'var(--color-gold-light)' }}>{activeNotification.city}</span>
+            </p>
+
+            <p className="adara-sale-alert-meta">
+              Adquirió <strong>{activeNotification.productName}</strong>
+              {activeNotification.volume ? ` · ${activeNotification.volume}` : ''}
+              {typeof activeNotification.priceCOP === 'number' && activeNotification.priceCOP > 0
+                ? ` (${formatCOP(activeNotification.priceCOP)})`
+                : ''}
+            </p>
+          </div>
         </div>
+
+        <button
+          type="button"
+          onClick={handleDismiss}
+          aria-label="Cerrar notificación de venta"
+          className="adara-sale-alert-close"
+        >
+          <X size={13} aria-hidden="true" />
+        </button>
       </div>
-
-      <button
-        type="button"
-        onClick={handleDismiss}
-        aria-label="Cerrar notificación de venta"
-        className="adara-sale-alert-close"
-      >
-        <X size={13} aria-hidden="true" />
-      </button>
-
-      {!isBasicMobile && (
-        <span
-          className="adara-sale-alert-progress"
-          style={{ animationDuration: `${SALE_TICKER_DISPLAY_MS}ms` }}
-          aria-hidden="true"
-        />
-      )}
     </aside>
   );
 };

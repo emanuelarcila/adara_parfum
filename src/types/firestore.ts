@@ -372,6 +372,6 @@ export interface IOrderRepository {
 
 /** Contrato del repositorio de inventario y trazabilidad para Cloud Firestore. */
 export interface IInventoryRepository {
-  adjustStock(productId: string, delta: number, reason: string, adminUid: string): Promise<void>;
+  adjustStock(productId: string, delta: number, reason: string, adminUid: string, variantId?: string): Promise<void>;
   getInventoryLogs(productId?: string): Promise<InventoryMovement[]>;
 }

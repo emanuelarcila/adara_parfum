@@ -65,9 +65,9 @@ service cloud.firestore {
     // COLECCIÓN: /products/{productId}
     // =========================================================================
     match /products/{productId} {
-      // Lectura pública permitida únicamente para fragancias activas.
-      // Los administradores autenticados pueden consultar borradores, pausados y agotados.
-      allow read: if resource.data.status == 'active' || isAdmin();
+      // Lectura pública permitida para fragancias activas y agotadas (visibles como "Agotado").
+      // Los administradores autenticados pueden consultar también borradores y pausados.
+      allow read: if resource.data.status in ['active', 'sold-out'] || isAdmin();
 
       // Altas, modificaciones y bajas restringidas exclusivamente a administradores verificados.
       allow create: if isAdmin() && isValidProduct(request.resource.data);

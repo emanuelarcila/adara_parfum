@@ -584,22 +584,82 @@ export function syncProductSummaryFromVariants(
 }
 
 /**
+ * Reconcilia de forma pura la disponibilidad comercial (`'active'` <-> `'sold-out'`) con el
+ * inventario físico real tanto en variantes como en el producto padre, respetando `'paused'` y `'draft'`.
+ */
+export function reconcileProductAvailabilityStatus(product: Product): Product {
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    const reconciledVariants: ProductVariantItem[] = product.variants.map((variant) => {
+      const safeStock =
+        typeof variant.stock === 'number' && Number.isFinite(variant.stock)
+          ? Math.max(0, Math.floor(variant.stock))
+          : 0;
+      const nextStatus: ProductVariantItem['status'] =
+        variant.status === 'paused' ? 'paused' : safeStock > 0 ? 'active' : 'sold-out';
+
+      return {
+        ...variant,
+        stock: safeStock,
+        status: nextStatus
+      };
+    });
+
+    const totalStock = reconciledVariants.reduce((sum, variant) => sum + variant.stock, 0);
+    const hasPurchasableStock = reconciledVariants.some(
+      (variant) => variant.status !== 'paused' && variant.stock > 0
+    );
+
+    const nextProductStatus: Product['status'] =
+      product.status === 'paused' || product.status === 'draft'
+        ? product.status
+        : hasPurchasableStock
+        ? 'active'
+        : 'sold-out';
+
+    return {
+      ...product,
+      stock: totalStock,
+      status: nextProductStatus,
+      variants: reconciledVariants
+    };
+  }
+
+  const safeStock =
+    typeof product.stock === 'number' && Number.isFinite(product.stock)
+      ? Math.max(0, Math.floor(product.stock))
+      : 0;
+
+  const nextStatus: Product['status'] =
+    product.status === 'paused' || product.status === 'draft'
+      ? product.status
+      : safeStock > 0
+      ? 'active'
+      : 'sold-out';
+
+  return {
+    ...product,
+    stock: safeStock,
+    status: nextStatus
+  };
+}
+
+/**
  * Hidrata productos del catálogo que aún no posean variantes declaradas con las tres presentaciones
  * oficiales (`30 ml`, `60 ml`, `100 ml`), conservando intactas las variantes ya configuradas por Admin.
  */
 export function hydrateCatalogWithStandardVariants(products: Product[]): Product[] {
   return products.map((product) => {
     if (hasProductVariants(product)) {
-      return product;
+      return reconcileProductAvailabilityStatus(product);
     }
 
     const generated = buildStandardVariantsForProduct(product);
     const synced = syncProductSummaryFromVariants(generated, product.id);
-    return {
+    return reconcileProductAvailabilityStatus({
       ...product,
       volume: synced.volume,
       stock: synced.stock,
       variants: synced.variants
-    };
+    });
   });
 }

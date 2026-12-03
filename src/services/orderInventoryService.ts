@@ -4,6 +4,7 @@
 
 import {
   Product,
+  ProductVariantItem,
   Order,
   OrderItem,
   OrderStatus,
@@ -12,7 +13,10 @@ import {
   SalesChannel
 } from '../types';
 import { InventoryMovement } from '../types/firestore';
-import { resolveAvailableStock } from './productCatalogService';
+import {
+  reconcileProductAvailabilityStatus,
+  resolveAvailableStock
+} from './productCatalogService';
 
 let movementSequence = 0;
 function createMovementId(): string {
@@ -172,26 +176,33 @@ function applyStockDeltaToProduct(
       if (v.id === variantId) {
         variantFound = true;
         const currentVStock = typeof v.stock === 'number' && Number.isFinite(v.stock) ? v.stock : 0;
-        return { ...v, stock: Math.max(0, currentVStock + safeDelta) };
+        const nextVStock = Math.max(0, currentVStock + safeDelta);
+        const nextStatus: ProductVariantItem['status'] =
+          v.status === 'paused' ? 'paused' : nextVStock > 0 ? 'active' : 'sold-out';
+        return {
+          ...v,
+          stock: nextVStock,
+          status: nextStatus
+        };
       }
       return v;
     });
 
     if (variantFound) {
       const newTotal = updatedVariants.reduce((sum, v) => sum + v.stock, 0);
-      return {
+      return reconcileProductAvailabilityStatus({
         ...product,
         stock: newTotal,
         variants: updatedVariants
-      };
+      });
     }
   }
 
-  // Stock genérico
-  return {
+  // Stock genérico sincronizado con estado Agotado / Activo
+  return reconcileProductAvailabilityStatus({
     ...product,
     stock: Math.max(0, currentTotal + safeDelta)
-  };
+  });
 }
 
 // ============================================================================
